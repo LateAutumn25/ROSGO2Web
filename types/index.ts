@@ -1,0 +1,125 @@
+/**
+ * 共享类型定义 —— Next.js 前端/API 与 WS 中枢共同使用。
+ * 传感器与命令的 zod schema 见 ./schemas.ts（同时是机器人端对接文档的依据）。
+ */
+import type { ControlCommand, SensorData } from "./schemas";
+
+export * from "./schemas";
+
+// ─── 命令事件（服务器侧生命周期记录）───────────────────────────────
+
+export interface CommandEvent {
+  commandId: string; // UUID v4，由 Next.js 生成
+  timestamp: number; // 创建时间（服务器 ms）
+  sentAt?: number; // 推送给机器人的时间（服务器 ms）
+  command: ControlCommand;
+  status:
+    | "queued"
+    | "sent"
+    | "accepted"
+    | "rejected"
+    | "started"
+    | "completed"
+    | "failed"
+    | "timeout"
+    | "dropped";
+  detail?: string;
+}
+
+// ─── 传感器记录 ────────────────────────────────────────────────────
+
+export interface SensorRecord {
+  data: SensorData;
+  receivedAt: number; // 服务器收到时间 ms
+}
+
+// ─── 日志 ──────────────────────────────────────────────────────────
+
+export interface LogEntry {
+  source: "robot" | "server";
+  level: "info" | "warn" | "error";
+  message: string;
+  timestamp: number;
+}
+
+// ─── 视频流信息 ────────────────────────────────────────────────────
+
+export interface StreamInfo {
+  path: string; // MediaMTX 路径名，如 robot/cam
+  sourceUrl: string; // RTSP 源地址
+  state: "up" | "down" | "restarting" | "unknown";
+  checkedAt?: number | null;
+  whepUrl: string; // 浏览器 WHEP 订阅地址
+  whipUrl: string; // WHIP 发布地址
+}
+
+// ─── /ws/dashboard 消息（服务器 → 浏览器）──────────────────────────
+
+export interface DashboardWelcomeMsg {
+  type: "welcome";
+  protocolVersion: number;
+  robotOnline: boolean;
+  robotId: string | null;
+  lastHeartbeatAt: number | null;
+  lastSensorAt: number | null;
+  stream: StreamInfo | null;
+  commands: CommandEvent[]; // 新 → 旧
+  logs: LogEntry[];
+}
+
+export interface SnapshotMsg {
+  type: "snapshot";
+  data: SensorData;
+  receivedAt: number;
+}
+
+export interface RobotStatusMsg {
+  type: "robotStatus";
+  robotOnline: boolean;
+  robotId: string | null;
+  lastHeartbeatAt: number | null;
+  reason: "connected" | "heartbeat_timeout" | "disconnected";
+}
+
+export interface CommandEventMsg {
+  type: "commandEvent";
+  event: CommandEvent;
+}
+
+export interface LogMsg {
+  type: "log";
+  source: "robot" | "server";
+  level: "info" | "warn" | "error";
+  message: string;
+  timestamp: number;
+}
+
+export interface StreamMsg {
+  type: "stream";
+  stream: StreamInfo;
+}
+
+export type DashboardMsg =
+  | DashboardWelcomeMsg
+  | SnapshotMsg
+  | RobotStatusMsg
+  | CommandEventMsg
+  | LogMsg
+  | StreamMsg;
+
+// ─── /ws/robot 消息（服务器 → 机器人）──────────────────────────────
+
+export interface RobotWelcomeMsg {
+  type: "welcome";
+  protocolVersion: number;
+  serverTime: number;
+}
+
+export interface RobotCommandMsg {
+  type: "command";
+  commandId: string;
+  timestamp: number;
+  command: ControlCommand;
+}
+
+export type RobotServerMsg = RobotWelcomeMsg | RobotCommandMsg;

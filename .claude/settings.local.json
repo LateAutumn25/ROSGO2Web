@@ -1,0 +1,24 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(node scripts/validate_palette.js \"#34d399,#fbbf24,#f87171,#35c4f0,#93a1b8\" --mode dark --surface \"#111827\")",
+      "Bash(node -e ' *)",
+      "Bash(npm run *)",
+      "Bash(curl -s http://localhost:3001/internal/health)",
+      "Bash(curl -s -w \" [%{http_code}]\" http://localhost:3001/internal/state)",
+      "Bash(curl -s -H \"x-internal-secret: rosgo2-dev-secret\" http://localhost:3001/internal/state)",
+      "Bash(curl -s -o /dev/null -w \"GET / -> %{http_code}\" http://localhost:3000/)",
+      "Bash(curl -s http://localhost:3000/)",
+      "Bash(curl -s -X POST http://localhost:3000/api/sensors -H \"Content-Type: application/json\" -d @scripts/sample-sensor.json)",
+      "Bash(curl -s -w \" [%{http_code}]\" -X POST http://localhost:3000/api/sensors -H \"Content-Type: application/json\" -d '{\"battery\":{\"percentage\":120,\"voltage\":29.3,\"current\":-2.1,\"temperature\":37.5},\"imu\":{\"roll\":1.2,\"pitch\":-0.3,\"yaw\":45},\"velocity\":{\"linear\":0.8,\"angular\":0.1}}')",
+      "Bash(curl -s -w \" [%{http_code}]\" -X POST http://localhost:3000/api/control -H \"Content-Type: application/json\" -d '{\"type\":\"stand\",\"params\":{}}')",
+      "Bash(curl -s -w \" [%{http_code}]\" -X POST http://localhost:3000/api/control -H \"Content-Type: application/json\" -d '{\"type\":\"move\",\"params\":{\"vx\":99}}')",
+      "Bash(curl -s http://localhost:3000/api/sensors)",
+      "Bash(taskkill //PID 27584 //F)",
+      "Bash(taskkill //PID 5168 //F)",
+      "Bash(curl -s http://localhost:3000/api/control)",
+      "Bash(npm install *)",
+      "Bash(node -e \"const p=require\\('./node_modules/swagger-ui-react/package.json'\\); console.log\\('swagger-ui-react', p.version\\)\")"
+    ]
+  }
+}

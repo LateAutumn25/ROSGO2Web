@@ -1,0 +1,3 @@
+# doubaominiv2 智能体依赖（Windows / Linux 通用）
+requests>=2.31
+python-dotenv

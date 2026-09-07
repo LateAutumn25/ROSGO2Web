@@ -1,0 +1,34 @@
+{
+  "timestamp": 1757000000000,
+  "battery": {
+    "percentage": 86.4,
+    "voltage": 29.3,
+    "current": -2.1,
+    "temperature": 37.5,
+    "status": "discharging"
+  },
+  "imu": {
+    "roll": 1.2,
+    "pitch": -0.3,
+    "yaw": 45.0,
+    "accel": { "x": 0.1, "y": 0.2, "z": 9.8 },
+    "gyro": { "x": 0.01, "y": -0.02, "z": 0.05 }
+  },
+  "velocity": { "linear": 0.8, "angular": 0.1 },
+  "position": { "x": 1.5, "y": -0.2, "z": 0.35 },
+  "motors": [
+    { "id": "FR_0", "name": "右前髋", "torque": 3.2, "temperature": 41.2, "fault": false },
+    { "id": "FR_1", "name": "右前大腿", "torque": 5.1, "temperature": 43.0, "fault": false },
+    { "id": "FR_2", "name": "右前小腿", "torque": 2.4, "temperature": 39.8, "fault": false },
+    { "id": "FL_0", "name": "左前髋", "torque": 3.0, "temperature": 40.5, "fault": false },
+    { "id": "FL_1", "name": "左前大腿", "torque": 4.9, "temperature": 42.1, "fault": false },
+    { "id": "FL_2", "name": "左前小腿", "torque": 2.3, "temperature": 39.5, "fault": false },
+    { "id": "RR_0", "name": "右后髋", "torque": 3.4, "temperature": 41.8, "fault": false },
+    { "id": "RR_1", "name": "右后大腿", "torque": 5.3, "temperature": 43.5, "fault": false },
+    { "id": "RR_2", "name": "右后小腿", "torque": 2.5, "temperature": 40.1, "fault": false },
+    { "id": "RL_0", "name": "左后髋", "torque": 3.1, "temperature": 41.0, "fault": false },
+    { "id": "RL_1", "name": "左后大腿", "torque": 5.0, "temperature": 42.8, "fault": false },
+    { "id": "RL_2", "name": "左后小腿", "torque": 2.2, "temperature": 39.9, "fault": false }
+  ],
+  "state": "walking"
+}

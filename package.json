@@ -1,0 +1,38 @@
+{
+  "name": "rosgo2web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently -k --kill-others -n next,ws -c cyan,magenta \"next dev\" \"tsx watch server/ws-server.ts\"",
+    "build": "next build",
+    "start": "concurrently -k --kill-others -n next,ws -c cyan,magenta \"next start\" \"tsx server/ws-server.ts\"",
+    "fake-robot": "node scripts/fake-robot.mjs",
+    "stop": "npx kill-port 3000 3001",
+    "typecheck": "tsc --noEmit",
+    "yolo": "node scripts/start-yolo.mjs",
+    "doubao": "node scripts/start-doubao.mjs",
+    "dev:ai": "concurrently -k --kill-others -n next,ws,yolo,doubao -c cyan,magenta,green,yellow \"next dev\" \"tsx watch server/ws-server.ts\" \"node scripts/start-yolo.mjs\" \"node scripts/start-doubao.mjs\""
+  },
+  "dependencies": {
+    "next": "16.2.11",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "swagger-ui-dist": "^5.32.15",
+    "ws": "^8.18.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@eslint/eslintrc": "^3.2.0",
+    "@tailwindcss/postcss": "^4.1.0",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@types/ws": "^8.18.0",
+    "concurrently": "^9.2.0",
+    "eslint": "^9.0.0",
+    "eslint-config-next": "16.2.11",
+    "tailwindcss": "^4.1.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0"
+  }
+}

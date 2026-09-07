@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(curl -s -m 3 http://127.0.0.1:3001/internal/health)",
+      "Bash(node -e \"const fs=require\\('fs'\\); JSON.parse\\(fs.readFileSync\\('public/openapi.json','utf8'\\)\\); console.log\\('JSON 语法 OK'\\)\")"
+    ]
+  }
+}
