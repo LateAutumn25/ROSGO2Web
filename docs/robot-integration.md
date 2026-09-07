@@ -420,6 +420,22 @@ curl -s http://127.0.0.1:9997/v3/paths/list | python3 -m json.tool | grep -A5 ro
 
 ## 四、端到端联调检查清单
 
+### 4.0 服务器一键体检（接收端权威视角，三条通道一屏看完）
+
+```bash
+# 服务器上执行：全部正常时——receivedAt 持续更新、robotOnline=true、
+# publishers:1、source_connected:true
+echo "== ① 传感器最新数据 ==" && curl -s http://127.0.0.1:3000/api/sensors
+echo ""
+echo "== ② 机器人在线状态（WS）==" && curl -s http://127.0.0.1:3000/api/status
+echo ""
+echo "== ③ 视频推流连接 ==" && curl -s http://127.0.0.1:9997/v3/paths/list
+echo ""
+echo "== ③ yolo 是否真的解出帧 ==" && curl -s http://127.0.0.1:8000/yolo/status
+```
+
+### 4.1 逐项勾选
+
 按顺序逐项打勾：
 
 - [ ] 服务器：`bash deploy/status.sh` 4 进程 online
