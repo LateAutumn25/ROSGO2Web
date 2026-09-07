@@ -92,6 +92,10 @@ npm run dev:ai
 
 ## ★ 机器人端对接文档（Go2 端集成必读）
 
+> **📄 [docs/robot-integration.md](docs/robot-integration.md) —— 机器人端对接总文档**：
+> 三通道（传感器上报 / 控制命令 WS / 视频推流）整合版，含当前服务器公网 IP 配置、
+> Jetson 端完整 Python 示例（ROS2 上报、WS 命令回执）与端到端联调清单，机器人侧开发只看这一份即可。
+
 机器人端需要做三件事：**① WebSocket 订阅控制命令 ② HTTP 上报传感器数据 ③ 提供 RTSP 视频流**。协议版本 `protocolVersion = 1`。
 
 ### ① 订阅控制命令（WebSocket）
