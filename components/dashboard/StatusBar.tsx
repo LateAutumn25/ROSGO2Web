@@ -4,9 +4,9 @@ import Link from "next/link";
 import { formatAgo, formatTime } from "@/lib/format";
 
 const WS_INFO: Record<string, [string, string]> = {
-  connecting: ["led-warn", "WS 连接中"],
-  open: ["led-ok", "WS 已连接"],
-  closed: ["led-critical", "WS 已断开"],
+  connecting: ["led-warn", "服务器WS连接中"],
+  open: ["led-ok", "服务器WS已连接"],
+  closed: ["led-critical", "服务器WS已断开"],
 };
 
 const STREAM_INFO: Record<string, [string, string]> = {
@@ -60,7 +60,7 @@ export function StatusBar({
       </div>
       <StatusItem
         led={robotOnline ? "led-ok" : "led-critical"}
-        label={robotOnline ? "机器人在线" : "机器人离线"}
+        label={robotOnline ? "机器狗控制在线" : "机器狗控制离线"}
         sub={`心跳 ${formatAgo(lastHeartbeatAt, now)}`}
       />
       <StatusItem led={wsInfo[0]} label={wsInfo[1]} />

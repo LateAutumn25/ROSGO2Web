@@ -55,7 +55,7 @@ export function TelemetryPanel({ sensor }: { sensor: SensorRecord | null }) {
 
   const d = sensor.data;
   const battery = d.battery;
-  const charging = battery.status === "charging" || battery.current < 0;
+  const charging = battery.status === "charging" || battery.current > 0; //充电为正，放电为负
   const motors = d.motors ?? [];
   const stateLabel = d.state ? ROBOT_STATE_LABELS[d.state] ?? d.state : null;
   const batteryStatusLabel = battery.status ? BATTERY_STATUS_LABELS[battery.status] ?? battery.status : null;

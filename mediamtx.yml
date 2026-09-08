@@ -1,34 +1,22 @@
 # ═══════════════════════════════════════════════════════════════
-# MediaMTX 配置 —— RTSP → WebRTC 桥接服务器
-# 下载: https://github.com/bluenviron/mediamtx/releases
+# MediaMTX 配置 —— 服务器验证过的精简版
+# 机器人直接推流（WHIP/RTSP）到 robot/cam，source: publisher
 # 启动: mediamtx.exe mediamtx.yml   （或 ./mediamtx mediamtx.yml）
 # ═══════════════════════════════════════════════════════════════
-
-# RTSP 服务 :8554 —— 机器人推流 / 拉流入口
 rtsp: yes
 rtspAddress: :8554
-
-# WebRTC 服务 :8889 —— 浏览器 WHEP（订阅）/ WHIP（发布）
 webrtc: yes
 webrtcAddress: :8889
-webrtcEncryption: no
-# 开发用允许所有页面来源；生产环境收敛为具体页面地址（如 http://192.168.1.10:3000）
 webrtcAllowOrigins: ['*']
-# ICE UDP 端口（防火墙需放行，浏览器 WebRTC 直连）
-webrtcICEUDPMuxAddress: :8189
-
-# Control API :9997 —— Web 服务通过它动态修改 RTSP 源（仅本机访问）
+# 服务器部署时取消注释（公网 IP 的 NAT 映射，本地开发无效）:
+# webrtcICEHostNAT1To1IPs: ['47.115.210.5']
+hls: no
+rtmp: no
+srt: no
 api: yes
 apiAddress: :9997
-
 paths:
-  # 机器人相机路径（与 .env.local 的 STREAM_PATH 对应）
   robot/cam:
-    # 机器人实际 RTSP 地址；Go2 原生 UDP 组播流可改为:
-    #   source: udp://230.1.1.1:1720
-    source: rtsp://192.168.123.161:8554/cam
-    sourceOnDemand: yes
-
-  # 本地摄像头测试通道（浏览器 WHIP 发布 → WHEP 拉回，无机器人时验证链路）
+    source: publisher
   local/test:
     source: publisher

@@ -191,55 +191,7 @@ pm2 restart rosgo2-web rosgo2-yolo rosgo2-mtx
 
 ---
 
-## 十、后续更新项目
-
-**推荐：git 私有仓库 + 一键更新脚本**（仓库已忽略 `.env.local` / `.venv` / `node_modules` / 二进制，配置不会互相覆盖）。
-
-一次性初始化：
-
-```bash
-# Windows 开发端（在项目目录）
-git init && git add -A && git commit -m "init"
-git remote add origin <Gitee/GitHub 私有仓库地址>
-git push -u origin main
-
-# 服务器端（切到 git 管理；若 checkout 报冲突先备份并放弃服务器对 mediamtx.yml 的本地改动）
-cd /www/wwwroot/ROSGO2Web
-git init && git remote add origin <仓库地址> && git fetch origin
-git checkout -B main origin/main
-npm ci --no-audit --no-fund && npm run build
-pm2 restart rosgo2-web rosgo2-yolo rosgo2-doubao
-```
-
-以后每次更新：Windows 上 `git add -A && git commit && git push`，服务器上执行：
-
-```bash
-cd /www/wwwroot/ROSGO2Web && bash deploy/update.sh
-```
-
-脚本按本次改动范围自动决定装依赖 / 重新构建 / 重启哪些进程。
-
-**不用 git 的替代：scp 覆盖上传**（Windows PowerShell，在项目目录）：
-
-```bash
-scp -r app components lib server scripts yolo doubaominiv2 public package.json root@47.115.210.5:/www/wwwroot/ROSGO2Web/
-```
-
-然后按下面对照表在服务器上手动操作：
-
-| 改了什么 | 服务器动作 |
-|---|---|
-| 前端代码 `app/ components/ lib/ types/ public/` | `npm run build` + `pm2 restart rosgo2-web` |
-| `package.json` / `package-lock.json` | `npm ci` + `npm run build` + 重启 web |
-| `public/openapi.json` | 只覆盖文件即可（docs 页运行时读取，浏览器强刷） |
-| `server/ws-server.ts` | `pm2 restart rosgo2-web`（npm run start 会一并拉起 WS） |
-| `yolo/*.py` 或 `modal/*.pt` | `pm2 restart rosgo2-yolo` |
-| `doubaominiv2/*.py` | `pm2 restart rosgo2-doubao` |
-| `mediamtx.yml` | `pm2 restart rosgo2-mtx` |
-| `.env.local` 的 `NEXT_PUBLIC_*` | 改文件 + `npm run build` + 重启 web |
-| `.env.local` 其他项 | 重启对应进程即可（Python/WS 启动时读） |
-
-## 十一、常见问题 FAQ
+## 十、常见问题 FAQ
 
 | 现象 | 处理 |
 |---|---|
