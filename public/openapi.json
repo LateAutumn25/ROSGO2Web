@@ -264,6 +264,7 @@
                   "serverTime": 1757000000100,
                   "stream": {
                     "path": "robot/cam",
+                    "mode": "pull",
                     "sourceUrl": "rtsp://192.168.123.161:8554/cam",
                     "state": "up",
                     "checkedAt": 1757000000000,
@@ -302,6 +303,7 @@
                 "schema": { "$ref": "#/components/schemas/StreamInfo" },
                 "example": {
                   "path": "robot/cam",
+                  "mode": "pull",
                   "sourceUrl": "rtsp://192.168.123.161:8554/cam",
                   "state": "up",
                   "checkedAt": 1757000000000,
@@ -327,41 +329,58 @@
       "post": {
         "tags": ["stream"],
         "operationId": "updateStreamSource",
-        "summary": "修改 RTSP 信号源",
-        "description": "动态更新 MediaMTX 中机器人相机路径的 RTSP 源地址（经中枢调用 MediaMTX Control API，路径存在则 `PATCH`、不存在则 `POST` 创建）。切换后视频会短暂断开并自动重连。注意：Control API 修改不持久化到 mediamtx.yml，MediaMTX 重启后以配置文件为准。",
+        "summary": "切换推流/拉流模式",
+        "description": "切换视频路径的信号源模式（经中枢调用 MediaMTX Control API，路径存在则 `PATCH`、不存在则 `POST` 创建）。\n\n- `mode: \"pull\"` + `sourceUrl`：服务器按需从上游 RTSP 拉流\n- `mode: \"publish\"`：恢复 `source: publisher`（与 mediamtx.yml 一致），等机器人推流\n- 旧调用只传 `sourceUrl` 等价于 `mode: \"pull\"`（兼容）\n\n切换后视频会短暂断开并自动重连。注意：Control API 修改不持久化到 mediamtx.yml，MediaMTX 重启后以配置文件为准。",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": { "$ref": "#/components/schemas/StreamSourceRequest" },
-              "example": { "sourceUrl": "rtsp://192.168.123.161:8554/cam" }
+              "examples": {
+                "pull": {
+                  "summary": "切拉流",
+                  "value": { "mode": "pull", "sourceUrl": "rtsp://192.168.123.161:8554/cam" }
+                },
+                "publish": {
+                  "summary": "切回推流",
+                  "value": { "mode": "publish" }
+                }
+              }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "信号源已更新",
+            "description": "模式已切换",
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/StreamSourceResponse" },
                 "example": {
                   "path": "robot/cam",
+                  "mode": "pull",
                   "sourceUrl": "rtsp://192.168.123.161:8554/cam",
                   "state": "restarting",
                   "checkedAt": null,
                   "whepUrl": "http://localhost:8889/robot/cam/whep",
                   "whipUrl": "http://localhost:8889/robot/cam/whip",
-                  "message": "信号源已更新，视频将短暂断开后自动重连"
+                  "message": "已切换为拉流模式，视频将短暂断开后自动重连"
                 }
               }
             }
           },
           "400": {
-            "description": "sourceUrl 非法（必须以 rtsp:// 开头且不超过 500 字符）",
+            "description": "参数非法（mode 不是 publish/pull，或拉流时 sourceUrl 非 rtsp:// 或超长）",
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/ApiError" },
-                "example": { "error": "invalid_source", "message": "必须是 rtsp:// 开头的地址（长度不超过 500）" }
+                "examples": {
+                  "invalid_mode": {
+                    "value": { "error": "invalid_mode", "message": "mode 必须是 publish 或 pull" }
+                  },
+                  "invalid_source": {
+                    "value": { "error": "invalid_source", "message": "必须是 rtsp:// 开头的地址（长度不超过 500）" }
+                  }
+                }
               }
             }
           },
@@ -719,12 +738,18 @@
         "enum": ["up", "down", "restarting", "unknown"],
         "description": "视频流运行状态：在线 / 无源 / 切换中 / 未知"
       },
+      "StreamMode": {
+        "type": "string",
+        "enum": ["publish", "pull"],
+        "description": "信号源模式：publish=机器人推流到该路径（source: publisher）；pull=MediaMTX 按需拉上游 RTSP"
+      },
       "StreamInfo": {
         "type": "object",
-        "required": ["path", "sourceUrl", "state", "whepUrl", "whipUrl"],
+        "required": ["path", "mode", "sourceUrl", "state", "whepUrl", "whipUrl"],
         "properties": {
           "path": { "type": "string", "description": "MediaMTX 路径名（如 robot/cam）" },
-          "sourceUrl": { "type": "string", "description": "RTSP 源地址" },
+          "mode": { "$ref": "#/components/schemas/StreamMode" },
+          "sourceUrl": { "type": "string", "description": "pull 时为当前 RTSP 源；publish 时为上次拉流地址记忆（用于预填）" },
           "state": { "$ref": "#/components/schemas/StreamState" },
           "checkedAt": { "type": ["integer", "null"], "format": "int64", "description": "状态检查时间（ms）" },
           "whepUrl": { "type": "string", "description": "浏览器 WHEP 订阅地址（WebRTC 拉流）" },
@@ -733,9 +758,13 @@
       },
       "StreamSourceRequest": {
         "type": "object",
-        "required": ["sourceUrl"],
+        "required": [],
         "properties": {
-          "sourceUrl": { "type": "string", "maxLength": 500, "description": "RTSP 源地址，必须以 rtsp:// 开头" },
+          "mode": {
+            "$ref": "#/components/schemas/StreamMode",
+            "description": "缺省视为 pull（兼容旧调用只传 sourceUrl）；mode=pull 时 sourceUrl 必填"
+          },
+          "sourceUrl": { "type": "string", "maxLength": 500, "description": "RTSP 源地址，必须以 rtsp:// 开头（mode=pull 时必填）" },
           "path": { "type": "string", "description": "MediaMTX 路径名（可选，缺省用 STREAM_PATH 配置，默认 robot/cam）" }
         }
       },
@@ -755,7 +784,7 @@
         "type": "object",
         "required": ["error"],
         "properties": {
-          "error": { "type": "string", "description": "错误码：bad_json / invalid_sensor_data / invalid_command / robot_offline / invalid_source / mediamtx_unreachable / hub_unreachable" },
+          "error": { "type": "string", "description": "错误码：bad_json / invalid_sensor_data / invalid_command / robot_offline / invalid_mode / invalid_source / mediamtx_unreachable / hub_unreachable" },
           "message": { "type": "string", "description": "中文错误说明" },
           "details": {
             "type": "array",

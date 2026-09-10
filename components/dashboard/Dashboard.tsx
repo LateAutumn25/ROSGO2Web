@@ -56,7 +56,7 @@ export default function Dashboard() {
       const res = await fetch("/api/stream/source", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sourceUrl: url }),
+        body: JSON.stringify({ mode: "pull", sourceUrl: url }),
       });
       const data: unknown = await res.json();
       const msg =
@@ -65,6 +65,25 @@ export default function Dashboard() {
           : undefined;
       if (res.ok) return { ok: true as const, message: msg ?? "信号源已更新" };
       return { ok: false as const, message: msg ?? "更新失败" };
+    } catch {
+      return { ok: false as const, message: "网络错误，请稍后重试" };
+    }
+  }, []);
+
+  const onModeChange = useCallback(async (mode: "publish" | "pull") => {
+    try {
+      const res = await fetch("/api/stream/source", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode }),
+      });
+      const data: unknown = await res.json();
+      const msg =
+        typeof data === "object" && data !== null && "message" in data
+          ? String((data as { message: unknown }).message)
+          : undefined;
+      if (res.ok) return { ok: true as const, message: msg ?? "模式已切换" };
+      return { ok: false as const, message: msg ?? "切换失败" };
     } catch {
       return { ok: false as const, message: "网络错误，请稍后重试" };
     }
@@ -80,11 +99,12 @@ export default function Dashboard() {
         lastSensorAt={state.lastSensorAt}
         wsStatus={state.wsStatus}
         streamState={state.stream?.state}
+        streamMode={state.stream?.mode}
       />
       <main className="grid grid-cols-1 items-start gap-4 xl:grid-cols-12">
         {/* 左列：实时视频 + 传感器数据（IMU 曲线 / 电池 / 时间戳） */}
         <div className="xl:col-span-7 space-y-4">
-          <VideoPanel stream={state.stream} onSourceChange={onSourceChange} />
+          <VideoPanel stream={state.stream} onSourceChange={onSourceChange} onModeChange={onModeChange} />
           <TelemetryPanel sensor={state.sensor} />
         </div>
         {/* 右列：远程遥控 + 命令日志 */}

@@ -44,9 +44,12 @@ export interface LogEntry {
 
 // ─── 视频流信息 ────────────────────────────────────────────────────
 
+export type StreamMode = "publish" | "pull";
+
 export interface StreamInfo {
   path: string; // MediaMTX 路径名，如 robot/cam
-  sourceUrl: string; // RTSP 源地址
+  mode: StreamMode; // publish=机器人推流到该路径；pull=MediaMTX 按需拉上游 RTSP
+  sourceUrl: string; // pull 时=当前拉流源；publish 时=记忆的上次拉流地址（用于预填）
   state: "up" | "down" | "restarting" | "unknown";
   checkedAt?: number | null;
   whepUrl: string; // 浏览器 WHEP 订阅地址

@@ -155,10 +155,10 @@ Content-Type: application/sdp
 | `GET` | `/v3/paths/list` | 查询所有路径运行时状态 | —（响应 `items[].name/ready`） |
 | `GET` | `/v3/config/paths/get/{name}` | 查询路径配置 | —（不存在返回 404） |
 | `POST` | `/v3/config/paths/add/{name}` | 新建路径 | `{ "name": "robot/cam", "source": "rtsp://…", "sourceOnDemand": true }` |
-| `PATCH` | `/v3/config/paths/patch/{name}` | 更新路径配置 | `{ "source": "rtsp://…", "sourceOnDemand": true }` |
+| `PATCH` | `/v3/config/paths/patch/{name}` | 更新路径配置 | `{ "source": "rtsp://…", "sourceOnDemand": true }`（拉流）或 `{ "source": "publisher", "sourceOnDemand": false }`（切回推流） |
 | `DELETE` | `/v3/config/paths/delete/{name}` | 删除路径 | — |
 
-本项目 `ensurePath()` 的逻辑：`GET get` 存在 → `PATCH patch`；404 → `POST add`。
+本项目封装（[server/mediamtx.ts](../server/mediamtx.ts)）的逻辑：`GET get` 存在 → `PATCH patch`；404 → `POST add`。`ensurePath()` 用于拉流（source=rtsp 地址），`restorePublisher()` 用于切回推流（source=`publisher`）。
 
 ---
 
@@ -171,7 +171,8 @@ Content-Type: application/sdp
 ```jsonc
 {
   "path": "robot/cam",                    // MediaMTX 路径名
-  "sourceUrl": "rtsp://192.168.123.161:8554/cam",  // 当前 RTSP 源
+  "mode": "pull",                         // publish 推流（机器人主动推）| pull 拉流（服务器拉上游）
+  "sourceUrl": "rtsp://192.168.123.161:8554/cam",  // pull=当前 RTSP 源；publish=上次拉流地址记忆（预填用）
   "state": "up",                          // up 在线 | down 无源 | restarting 切换中 | unknown
   "checkedAt": 1757000000000,             // 最近一次状态检查时间戳（ms）
   "whepUrl": "http://<主机IP>:8889/robot/cam/whep",  // ← 客户端拉流用这个
@@ -181,18 +182,23 @@ Content-Type: application/sdp
 
 客户端拿到 `whepUrl` 后按第 2.1 节流程拉流；RTSP 直拉客户端则拼接 `rtsp://<主机IP>:8554/<path>`。
 
-### 4.2 `POST /api/stream/source` —— 动态修改 RTSP 源
+### 4.2 `POST /api/stream/source` —— 切换推流/拉流模式
 
 ```jsonc
-// 请求
-{ "sourceUrl": "rtsp://192.168.123.161:8554/cam", "path": "robot/cam" }  // path 可选
-// 成功（200）：同 StreamInfo；切换期间播放器短暂断开（state: restarting）
+// 切拉流：服务器按需从上游 RTSP 拉流
+{ "mode": "pull", "sourceUrl": "rtsp://192.168.123.161:8554/cam", "path": "robot/cam" }  // path 可选
+// 切回推流：恢复 source: publisher（与 mediamtx.yml 一致），等机器人推流
+{ "mode": "publish" }
+// 兼容旧调用：只传 sourceUrl 等价于 mode: "pull"
+{ "sourceUrl": "rtsp://192.168.123.161:8554/cam" }
+// 成功（200）：同 StreamInfo（含 mode）；切换期间播放器短暂断开（state: restarting）
 ```
 
 | 错误 | 状态码 | 含义 |
 |---|---|---|
 | `bad_json` | 400 | 请求体不是合法 JSON |
-| `invalid_source` | 400 | 必须以 `rtsp://` 开头且长度 ≤ 500 |
+| `invalid_mode` | 400 | mode 必须是 `publish` 或 `pull` |
+| `invalid_source` | 400 | 拉流时必须以 `rtsp://` 开头且长度 ≤ 500 |
 | `hub_unreachable` | 503 | WS 中枢未启动 |
 | （MediaMTX 调用失败） | 502 | 见响应 `message` |
 
@@ -237,7 +243,7 @@ Content-Type: application/sdp
 | WHEP 返回 404 | 路径不存在或源未就绪（sourceOnDemand 拉流中）；确认上游 RTSP 可被 MediaMTX 访问，稍后重试 |
 | 看板一直「等待视频流」 | 上游 H264 含 B 帧/profile 不符 → 不转码无法桥接；改为 baseline/main 无 B 帧 |
 | 信令成功但无画面 | ICE 不通：放行 `8189/UDP` 防火墙；客户端与主机不在同一网段时需 STUN/TURN（MediaMTX 支持配置 `webrtcICEServers2`） |
-| 修改 RTSP 源不生效/重启失效 | Control API 修改不持久化，改 [mediamtx.yml](../mediamtx.yml) 后重启 MediaMTX |
+| 修改 RTSP 源不生效/重启失效 | Control API 修改不持久化，改 [mediamtx.yml](../mediamtx.yml) 后重启 MediaMTX。MediaMTX 单独重启后实际配置回落为推流（publisher），此时看板点一次「推流模式」即可幂等恢复同步 |
 | 客户端拿不到流信息 | `GET /api/stream` 503 → WS 中枢未启动；`bun dev` 双进程是否都在跑 |
 | 端口占用 | 8554/8889/9997 被其他程序占用（`netstat -ano | findstr 8889`） |
 

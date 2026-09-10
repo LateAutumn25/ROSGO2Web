@@ -33,6 +33,7 @@ export function StatusBar({
   lastSensorAt,
   wsStatus,
   streamState,
+  streamMode,
 }: {
   robotOnline: boolean;
   robotId: string | null;
@@ -40,6 +41,7 @@ export function StatusBar({
   lastSensorAt: number | null;
   wsStatus: "connecting" | "open" | "closed";
   streamState: string | null | undefined;
+  streamMode: "publish" | "pull" | null | undefined;
 }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -64,7 +66,11 @@ export function StatusBar({
         sub={`心跳 ${formatAgo(lastHeartbeatAt, now)}`}
       />
       <StatusItem led={wsInfo[0]} label={wsInfo[1]} />
-      <StatusItem led={streamInfo[0]} label={streamInfo[1]} />
+      <StatusItem
+        led={streamInfo[0]}
+        label={streamInfo[1]}
+        sub={streamMode === "publish" ? "推流" : streamMode === "pull" ? "拉流" : undefined}
+      />
       <StatusItem
         led={lastSensorAt !== null ? "led-ok" : "led-muted"}
         label="传感器数据"

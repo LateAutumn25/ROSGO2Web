@@ -39,7 +39,7 @@ import {
   buildStreamMsg,
   sendJson,
 } from "./protocol";
-import { ensurePath, getPathState } from "./mediamtx";
+import { ensurePath, restorePublisher, getPathState } from "./mediamtx";
 
 // ─── 环境变量（hub 独立进程，自行加载 .env.local / .env）──────────
 try {
@@ -79,9 +79,15 @@ if (!INTERNAL_SECRET || INTERNAL_SECRET === "rosgo2-dev-secret" || INTERNAL_SECR
 
 // ─── 流信息 ────────────────────────────────────────────────────────
 
-function buildStreamInfo(path: string, sourceUrl: string, st: StreamInfo["state"]): StreamInfo {
+function buildStreamInfo(
+  path: string,
+  mode: StreamInfo["mode"],
+  sourceUrl: string,
+  st: StreamInfo["state"]
+): StreamInfo {
   return {
     path,
+    mode,
     sourceUrl,
     state: st,
     checkedAt: null,
@@ -90,7 +96,9 @@ function buildStreamInfo(path: string, sourceUrl: string, st: StreamInfo["state"
   };
 }
 
-setStream(buildStreamInfo(STREAM_PATH, RTSP_SOURCE_URL, "unknown"));
+// 启动即推流模式（与 mediamtx.yml 的 source: publisher 一致）；
+// RTSP_SOURCE_URL 仅作「上次拉流地址」记忆，供前端预填输入框。
+setStream(buildStreamInfo(STREAM_PATH, "publish", RTSP_SOURCE_URL, "unknown"));
 
 // ─── 看板连接管理 ──────────────────────────────────────────────────
 
@@ -417,31 +425,67 @@ const server = http.createServer(async (req, res) => {
       }
 
       case "GET /internal/stream": {
-        return json(res, 200, state.stream ?? buildStreamInfo(STREAM_PATH, RTSP_SOURCE_URL, "unknown"));
+        return json(res, 200, state.stream ?? buildStreamInfo(STREAM_PATH, "publish", RTSP_SOURCE_URL, "unknown"));
       }
 
       case "POST /internal/stream/source": {
-        const body = (await readJson(req)) as { sourceUrl?: string; path?: string };
-        if (!body.sourceUrl || !/^rtsp:\/\//i.test(body.sourceUrl) || body.sourceUrl.length > 500) {
+        const body = (await readJson(req)) as {
+          mode?: "publish" | "pull";
+          sourceUrl?: string;
+          path?: string;
+        };
+        // 兼容旧调用：body 只传 sourceUrl 等价于 mode: "pull"
+        const mode = body.mode ?? "pull";
+        if (mode !== "publish" && mode !== "pull") {
           return json(res, 400, {
-            error: "invalid_source",
-            message: "必须是 rtsp:// 开头的地址（长度不超过 500）",
+            error: "invalid_mode",
+            message: "mode 必须是 publish 或 pull",
           });
         }
         const path = body.path ?? STREAM_PATH;
+
+        if (mode === "pull") {
+          if (!body.sourceUrl || !/^rtsp:\/\//i.test(body.sourceUrl) || body.sourceUrl.length > 500) {
+            return json(res, 400, {
+              error: "invalid_source",
+              message: "必须是 rtsp:// 开头的地址（长度不超过 500）",
+            });
+          }
+          try {
+            await ensurePath(path, body.sourceUrl);
+          } catch {
+            return json(res, 502, {
+              error: "mediamtx_unreachable",
+              message: `MediaMTX 控制 API 不可用（${process.env.MEDIAMTX_API ?? "http://127.0.0.1:9997"}），请确认 MediaMTX 已启动`,
+            });
+          }
+          const stream = buildStreamInfo(path, "pull", body.sourceUrl, "restarting");
+          setStream(stream);
+          return json(res, 200, {
+            ...stream,
+            message: "已切换为拉流模式，视频将短暂断开后自动重连",
+          });
+        }
+
+        // mode === "publish"：恢复 source: publisher，等机器人推流
         try {
-          await ensurePath(path, body.sourceUrl);
+          await restorePublisher(path);
         } catch {
           return json(res, 502, {
             error: "mediamtx_unreachable",
             message: `MediaMTX 控制 API 不可用（${process.env.MEDIAMTX_API ?? "http://127.0.0.1:9997"}），请确认 MediaMTX 已启动`,
           });
         }
-        const stream = buildStreamInfo(path, body.sourceUrl, "restarting");
+        const stream = buildStreamInfo(
+          path,
+          "publish",
+          state.stream?.sourceUrl ?? RTSP_SOURCE_URL, // 保留拉流地址记忆
+          "restarting"
+        );
         setStream(stream);
         return json(res, 200, {
           ...stream,
-          message: "信号源已更新，视频将短暂断开后自动重连",
+          message: `已切换为推流模式，请由机器人推流到 ${path}`,
         });
       }
 
@@ -548,7 +592,7 @@ timers.push(
 // MediaMTX 流状态探测（仅当状态发生变化时推送）
 timers.push(
   setInterval(async () => {
-    if (!state.stream || state.stream.state === "restarting") return;
+    if (!state.stream) return;
     try {
       const { ready } = await getPathState(state.stream.path);
       const next = ready ? "up" : "down";

@@ -2,6 +2,39 @@
 
 基于 Next.js 的机器狗远程控制看板：浏览器查看实时视频与传感器数据，通过网页按键 / 键盘遥控机器狗。前端视频走 **WebRTC（WHEP）**，机器狗经 **RTSP 推流** 到 MediaMTX；浏览器通过 HTTP JSON 下发控制命令，**机器狗通过 WebSocket 订阅命令**。
 
+## 发布更新（常用命令）
+
+### 本地提交并推送到 GitHub
+
+```bash
+git add -A
+git commit -m "描述本次改动"
+git push origin main        # 仓库: https://github.com/LateAutumn25/ROSGO2Web
+```
+
+### 服务器更新到最新版本
+
+服务器：阿里云 ECS `root@iZf8z2zn0msenxrrsexd6zZ`（公网 47.115.210.5），项目目录 `/www/wwwroot/ROSGO2Web`，在宝塔终端执行：
+
+```bash
+cd /www/wwwroot/ROSGO2Web && git status -sb     # 先看有哪些本地未提交改动
+bash deploy/update.sh                           # pull --ff-only + 按变更范围 build + 重启对应 pm2 进程
+```
+
+### 注意事项
+
+- **`git pull --ff-only` 会被服务器上未提交的本地改动挡住**（git 保护机制）。服务器上唯一有价值的本地改动是 `mediamtx.yml`（`webrtcICEHostNAT1To1IPs: ['47.115.210.5']` 处于激活态，仓库版是注释掉的）。若本次提交涉及它：先 `\cp mediamtx.yml /tmp/mediamtx.yml.server` 备份 → `git checkout -- mediamtx.yml` → `bash deploy/update.sh` → `\cp /tmp/mediamtx.yml.server mediamtx.yml`；其余文件（README、docs、openapi.json 等）的本地改动直接 `git checkout -- <文件>` 丢弃即可。
+- **服务器 IP/端口配置在 `.env.local`**（被 .gitignore 保护，pull 永不覆盖）。修改了 `NEXT_PUBLIC_*` 后必须重新 `npm run build` 才生效（update.sh 在代码变更时自动构建）。
+- **WS 中枢和网页同属 `rosgo2-web` 进程**（`npm run start` = next start + tsx 中枢），update.sh 无条件重启它，中枢代码改动自动生效，无需额外操作。
+- **yolo/doubao 的 Python 依赖在项目 `.venv` 里，与 git 无关**。若重装/重建过 .venv 导致崩溃（日志报 `ModuleNotFoundError`），在服务器上手动补装：
+
+```bash
+cd /www/wwwroot/ROSGO2Web && .venv/bin/pip install torch --index-url https://mirror.sjtu.edu.cn/pytorch-wheels/cpu/
+cd /www/wwwroot/ROSGO2Web && .venv/bin/pip install "ultralytics>=8.3" "opencv-python-headless>=4.8" "requests>=2.31" "python-dotenv" -i https://pypi.tuna.tsinghua.edu.cn/simple
+```
+
+- 本地 push 前先 `npm run build` 通过再提交；服务器更新后用 `curl -s http://127.0.0.1:3000/api/stream` 或打开看板验证。
+
 ## 快速开始
 
 ### Windows 一键启动（推荐）
@@ -78,7 +111,7 @@ npm run fake-robot
 | `WS_PORT` / `WS_HOST` | 3001 / 0.0.0.0 | 机器人连接的中枢地址 |
 | `ROBOT_WS_TOKEN` | 空 | 设置后机器人连接必须带 `?token=` |
 | `STREAM_PATH` | robot/cam | MediaMTX 路径名 |
-| `RTSP_SOURCE_URL` | 空 | 看板动态换源时的默认 RTSP 源 |
+| `RTSP_SOURCE_URL` | 空 | 拉流模式的默认/记忆 RTSP 源（中枢启动始终为推流模式，该值仅作输入框预填记忆） |
 | `INTERNAL_SECRET` | rosgo2-dev-secret | Next.js ↔ 中枢内部 API 密钥，**生产必须修改** |
 
 YOLO / 豆包分组的其余变量见 [.env.example](.env.example)（置信度阈值、截图间隔、MJPEG 端口等，默认值均可直接使用）。
@@ -93,7 +126,7 @@ YOLO / 豆包分组的其余变量见 [.env.example](.env.example)（置信度�
 | `/api/sensors` | POST / GET | 机器人上报传感器 / 查最新快照 |
 | `/api/status` | GET | 系统状态（机器人在线 / 心跳 / 计数） |
 | `/api/stream` | GET | 流信息（WHEP / WHIP 地址） |
-| `/api/stream/source` | POST | 动态修改 RTSP 源 |
+| `/api/stream/source` | POST | 切换推流/拉流模式（body: `{mode:"publish"}` 一键切回推流，或 `{mode:"pull", sourceUrl:"rtsp://…"}`；旧 body 只传 sourceUrl 仍按拉流处理） |
 | `/api/alarm/latest` · `/api/alarm/image` · `/api/alarm/history` | GET | 最新告警 / 抓帧截图 / 分析历史 |
 | `/api/agent/chat` | POST | 智能体聊天（服务端代调豆包，API Key 不出浏览器） |
 
