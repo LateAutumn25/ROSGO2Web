@@ -21,12 +21,17 @@ export class PostOfferError extends Error {
   }
 }
 
+/** 信令请求超时：服务端挂起时 reject 并走重连分支，防播放器永久卡在 connecting */
+const OFFER_TIMEOUT_MS = 8000;
+const AUX_TIMEOUT_MS = 3000;
+
 /** 发送 SDP offer 并设置远端 answer，返回会话信息 */
 export async function postOffer(url: string, pc: RTCPeerConnection): Promise<SignalingSession> {
   const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/sdp" },
     body: pc.localDescription?.sdp,
+    signal: AbortSignal.timeout(OFFER_TIMEOUT_MS),
   });
   if (!res.ok) throw new PostOfferError(res.status);
 
@@ -48,6 +53,7 @@ export async function patchCandidate(session: SignalingSession, candidate: RTCIc
         "If-Match": session.etag,
       },
       body: `a=${candidate.candidate}\r\n`,
+      signal: AbortSignal.timeout(AUX_TIMEOUT_MS),
     });
   } catch {
     /* 连接仍可通过其他候选者建立 */
@@ -58,7 +64,10 @@ export async function patchCandidate(session: SignalingSession, candidate: RTCIc
 export async function closeSession(session: SignalingSession | null) {
   if (!session) return;
   try {
-    await fetch(session.location, { method: "DELETE" });
+    await fetch(session.location, {
+      method: "DELETE",
+      signal: AbortSignal.timeout(AUX_TIMEOUT_MS),
+    });
   } catch {
     /* 忽略 */
   }

@@ -9,9 +9,8 @@
     "fake-robot": "node scripts/fake-robot.mjs",
     "stop": "npx kill-port 3000 3001",
     "typecheck": "tsc --noEmit",
-    "yolo": "node scripts/start-yolo.mjs",
     "doubao": "node scripts/start-doubao.mjs",
-    "dev:ai": "concurrently -k --kill-others -n next,ws,yolo,doubao -c cyan,magenta,green,yellow \"next dev\" \"tsx watch server/ws-server.ts\" \"node scripts/start-yolo.mjs\" \"node scripts/start-doubao.mjs\""
+    "dev:ai": "concurrently -k --kill-others -n next,ws,doubao -c cyan,magenta,yellow \"next dev\" \"tsx watch server/ws-server.ts\" \"node scripts/start-doubao.mjs\""
   },
   "dependencies": {
     "next": "16.2.11",

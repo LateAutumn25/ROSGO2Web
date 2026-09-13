@@ -2,7 +2,7 @@
 /**
  * 告警 JSON 美化面板（报警页第二行）：
  * 四色警报等级徽章（绿/黄/红/紫）+ 图片内容描述 + 建议操作（110/120/119 高亮）。
- * 数据来自豆包智能体对 yolo 截图的多模态分析（/api/alarm/latest）。
+ * 数据来自豆包智能体对检测端抓帧的多模态分析（/api/alarm/latest）。
  */
 import type { AlarmResult } from "@/types";
 
@@ -34,7 +34,8 @@ export function AlarmResultPanel({
   result: AlarmResult | null;
   error: string | null;
 }) {
-  const style = result ? LEVEL_STYLE[result.alert_level] : null;
+  // 兜底：alert_level 若为已知值之外（数据异常）则不取样式，展示中性徽章而非崩溃
+  const style = result ? (LEVEL_STYLE[result.alert_level] ?? null) : null;
 
   return (
     <section className="panel bg-surface border border-border rounded-lg p-4 flex flex-col gap-3">
@@ -49,22 +50,22 @@ export function AlarmResultPanel({
           <p className="text-sm text-ink-muted">
             {error
               ? `告警数据读取失败：${error}`
-              : "暂无告警数据 —— 当 YOLO 置信度超过阈值抓帧并经豆包分析后，这里会展示结构化告警结果"}
+              : "暂无告警数据 —— 当检测端置信度超过阈值抓帧并经豆包分析后，这里会展示结构化告警结果"}
           </p>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-[auto_1fr]">
           {/* 左：警报等级徽章 + 元信息 */}
           <div className="flex flex-col items-center justify-center gap-2 rounded-md border border-border bg-surface-2/40 px-6 py-4">
-            <span className={`led ${style!.led}`} />
+            <span className={`led ${style?.led ?? "led-muted"}`} />
             <span
-              className={`rounded-md border px-3 py-1 text-lg font-bold tracking-widest ${style!.badge}`}
+              className={`rounded-md border px-3 py-1 text-lg font-bold tracking-widest ${style?.badge ?? "border-border bg-surface-2/40 text-ink"}`}
             >
               {result.alert_level}
             </span>
-            <span className="text-xs text-ink-muted">{style!.label}</span>
+            <span className="text-xs text-ink-muted">{style?.label ?? "未知等级（数据异常）"}</span>
             <div className="num mt-1 text-center text-xs text-ink-muted leading-5">
-              <p>截图 {result.image}</p>
+              <p>截图 {result.image ?? "—"}</p>
               {result.created_at && <p>拍摄 {result.created_at}</p>}
             </div>
           </div>
@@ -73,11 +74,11 @@ export function AlarmResultPanel({
           <div className="flex flex-col gap-3">
             <div className="rounded-md border border-border bg-surface-2/40 p-3">
               <h3 className="mb-1 text-xs font-semibold text-ink-muted tracking-wide">图片内容描述</h3>
-              <p className="text-sm text-ink leading-6">{result.description}</p>
+              <p className="text-sm text-ink leading-6">{result.description ?? ""}</p>
             </div>
             <div className="rounded-md border border-border bg-surface-2/40 p-3">
               <h3 className="mb-1 text-xs font-semibold text-ink-muted tracking-wide">建议操作</h3>
-              <p className="text-sm text-ink leading-6">{highlightPhones(result.suggestion)}</p>
+              <p className="text-sm text-ink leading-6">{highlightPhones(result.suggestion ?? "")}</p>
             </div>
           </div>
         </div>

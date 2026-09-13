@@ -14,15 +14,24 @@ import { WebSocketServer, WebSocket } from "ws";
 import {
   ACK_STATUS_MAP,
   controlCommandSchema,
+  detectionSchema,
   robotMsgSchema,
   sensorSchema,
 } from "../types";
-import type { CommandEvent, DashboardMsg, LogEntry, SensorRecord, StreamInfo } from "../types";
+import type {
+  CommandEvent,
+  DashboardMsg,
+  DetectionRecord,
+  LogEntry,
+  SensorRecord,
+  StreamInfo,
+} from "../types";
 import {
   commandList,
   hubEvents,
   pushLog,
   recordCommandEvent,
+  recordDetection,
   recordSensor,
   setStream,
   state,
@@ -31,6 +40,7 @@ import {
   PROTOCOL_VERSION,
   buildCommandEventMsg,
   buildDashboardWelcome,
+  buildDetectionMsg,
   buildLogMsg,
   buildRobotCommand,
   buildRobotStatusMsg,
@@ -42,15 +52,24 @@ import {
 import { ensurePath, restorePublisher, getPathState } from "./mediamtx";
 
 // ─── 环境变量（hub 独立进程，自行加载 .env.local / .env）──────────
-try {
-  process.loadEnvFile(".env.local");
-} catch {
-  /* 文件不存在则忽略 */
-}
-try {
-  process.loadEnvFile(".env");
-} catch {
-  /* 文件不存在则忽略 */
+// 注意：process.loadEnvFile 是 Node 20.12+ 的 API，旧版本静默忽略会导致
+// hub 与 Next 密钥失配、所有 /internal 401，因此必须显式告警而非吞掉。
+if (typeof process.loadEnvFile === "function") {
+  try {
+    process.loadEnvFile(".env.local");
+  } catch {
+    /* 文件不存在则忽略 */
+  }
+  try {
+    process.loadEnvFile(".env");
+  } catch {
+    /* 文件不存在则忽略 */
+  }
+} else {
+  console.error(
+    "[hub] 错误: 当前 Node 版本过低（加载 .env 需要 Node >= 20.12），" +
+      "将以默认配置启动，INTERNAL_SECRET 等配置将失配。请升级 Node 后重启。"
+  );
 }
 
 const PORT = Number(process.env.WS_PORT ?? 3001);
@@ -60,6 +79,8 @@ const ROBOT_WS_TOKEN = process.env.ROBOT_WS_TOKEN ?? ""; // 可选：机器人�
 const WHEP_BASE = process.env.WHEP_BASE ?? "http://localhost:8889";
 const STREAM_PATH = process.env.STREAM_PATH ?? "robot/cam";
 const RTSP_SOURCE_URL = process.env.RTSP_SOURCE_URL ?? "";
+/** BOX 端 YOLO 标注流推流路径（与 mediamtx.yml 的 robot/annotated 一致） */
+const ANNOTATED_STREAM_PATH = process.env.ANNOTATED_STREAM_PATH ?? "robot/annotated";
 const WS_ALLOWED_ORIGINS = (
   process.env.WS_ALLOWED_ORIGINS ?? "http://localhost:3000,http://127.0.0.1:3000"
 )
@@ -99,6 +120,18 @@ function buildStreamInfo(
 // 启动即推流模式（与 mediamtx.yml 的 source: publisher 一致）；
 // RTSP_SOURCE_URL 仅作「上次拉流地址」记忆，供前端预填输入框。
 setStream(buildStreamInfo(STREAM_PATH, "publish", RTSP_SOURCE_URL, "unknown"));
+
+// 确保 BOX 标注流路径存在（幂等：Control API 的 patch/add，MediaMTX 未启动时由 5s 探测循环重试）
+let annotatedEnsured = false;
+async function ensureAnnotatedPath() {
+  try {
+    await restorePublisher(ANNOTATED_STREAM_PATH);
+    annotatedEnsured = true;
+  } catch {
+    /* MediaMTX 未运行，稍后重试 */
+  }
+}
+void ensureAnnotatedPath();
 
 // ─── 看板连接管理 ──────────────────────────────────────────────────
 
@@ -297,6 +330,7 @@ function handleDashboardConnection(ws: WebSocket) {
       lastHeartbeatAt: state.robot.lastHeartbeatAt,
       lastSensorAt: state.sensor?.receivedAt ?? null,
       stream: state.stream,
+      detection: state.detection,
       commands: commandList(),
       logs: state.logs,
     })
@@ -306,6 +340,9 @@ function handleDashboardConnection(ws: WebSocket) {
 // 中枢事件 → 看板广播
 hubEvents.on("snapshot", (record: SensorRecord) => {
   broadcastDashboard(buildSnapshotMsg(record));
+});
+hubEvents.on("detection", (record: DetectionRecord) => {
+  broadcastDashboard(buildDetectionMsg(record));
 });
 hubEvents.on("commandEvent", (event: CommandEvent) => {
   broadcastDashboard(buildCommandEventMsg(event));
@@ -379,6 +416,17 @@ const server = http.createServer(async (req, res) => {
           recordSensor(parsed.data, body.message.receivedAt ?? Date.now());
           return json(res, 200, { ok: true, robotOnline: state.robot.online });
         }
+        if (body.message?.type === "detection" && body.message.data) {
+          const parsed = detectionSchema.safeParse(body.message.data);
+          if (!parsed.success) {
+            return json(res, 400, {
+              error: "invalid_detection_data",
+              details: zodDetails(parsed.error.issues),
+            });
+          }
+          recordDetection(parsed.data, body.message.receivedAt ?? Date.now());
+          return json(res, 200, { ok: true, robotOnline: state.robot.online });
+        }
         return json(res, 400, { error: "unsupported_message" });
       }
 
@@ -421,6 +469,13 @@ const server = http.createServer(async (req, res) => {
         return json(res, 200, {
           data: state.sensor?.data ?? null,
           receivedAt: state.sensor?.receivedAt ?? null,
+        });
+      }
+
+      case "GET /internal/detection": {
+        return json(res, 200, {
+          data: state.detection?.data ?? null,
+          receivedAt: state.detection?.receivedAt ?? null,
         });
       }
 
@@ -589,9 +644,11 @@ timers.push(
   }, TICK_MS)
 );
 
-// MediaMTX 流状态探测（仅当状态发生变化时推送）
+// MediaMTX 流状态探测（仅当状态发生变化时推送）；
+// 顺带兜底重试确保标注流路径存在（MediaMTX 晚于 hub 启动时）
 timers.push(
   setInterval(async () => {
+    if (!annotatedEnsured) void ensureAnnotatedPath();
     if (!state.stream) return;
     try {
       const { ready } = await getPathState(state.stream.path);
@@ -645,4 +702,5 @@ server.listen(PORT, HOST, () => {
   console.log(`[hub] WS 中枢已启动: ws://${HOST}:${PORT} (robot: /ws/robot, dashboard: /ws/dashboard)`);
   console.log(`[hub] 内部 HTTP 端点: http://127.0.0.1:${PORT}/internal/*`);
   console.log(`[hub] 视频流路径: ${STREAM_PATH} (RTSP 源: ${RTSP_SOURCE_URL || "未配置"})`);
+  console.log(`[hub] 标注流路径: ${ANNOTATED_STREAM_PATH} (BOX 端 RTSP 推流)`);
 });

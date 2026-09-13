@@ -26,12 +26,13 @@ bash deploy/update.sh                           # pull --ff-only + 按变更范�
 - **`git pull --ff-only` 会被服务器上未提交的本地改动挡住**（git 保护机制）。服务器上唯一有价值的本地改动是 `mediamtx.yml`（`webrtcICEHostNAT1To1IPs: ['47.115.210.5']` 处于激活态，仓库版是注释掉的）。若本次提交涉及它：先 `\cp mediamtx.yml /tmp/mediamtx.yml.server` 备份 → `git checkout -- mediamtx.yml` → `bash deploy/update.sh` → `\cp /tmp/mediamtx.yml.server mediamtx.yml`；其余文件（README、docs、openapi.json 等）的本地改动直接 `git checkout -- <文件>` 丢弃即可。
 - **服务器 IP/端口配置在 `.env.local`**（被 .gitignore 保护，pull 永不覆盖）。修改了 `NEXT_PUBLIC_*` 后必须重新 `npm run build` 才生效（update.sh 在代码变更时自动构建）。
 - **WS 中枢和网页同属 `rosgo2-web` 进程**（`npm run start` = next start + tsx 中枢），update.sh 无条件重启它，中枢代码改动自动生效，无需额外操作。
-- **yolo/doubao 的 Python 依赖在项目 `.venv` 里，与 git 无关**。若重装/重建过 .venv 导致崩溃（日志报 `ModuleNotFoundError`），在服务器上手动补装：
+- **doubao 的 Python 依赖在项目 `.venv` 里，与 git 无关**。若重装/重建过 .venv 导致崩溃（日志报 `ModuleNotFoundError`），在服务器上手动补装：
 
 ```bash
-cd /www/wwwroot/ROSGO2Web && .venv/bin/pip install torch --index-url https://mirror.sjtu.edu.cn/pytorch-wheels/cpu/
-cd /www/wwwroot/ROSGO2Web && .venv/bin/pip install "ultralytics>=8.3" "opencv-python-headless>=4.8" "requests>=2.31" "python-dotenv" -i https://pypi.tuna.tsinghua.edu.cn/simple
+cd /www/wwwroot/ROSGO2Web && .venv/bin/pip install "requests>=2.31" "python-dotenv" -i https://pypi.tuna.tsinghua.edu.cn/simple
 ```
+
+> YOLO 推理已迁移至 BOX 开发板，服务器不再安装 torch / ultralytics（见 [docs/box-detection-protocol.md](docs/box-detection-protocol.md)）。
 
 - 本地 push 前先 `npm run build` 通过再提交；服务器更新后用 `curl -s http://127.0.0.1:3000/api/stream` 或打开看板验证。
 
@@ -63,9 +64,9 @@ npm run dev
 #    https://github.com/bluenviron/mediamtx/releases（Windows 放 mediamtx.exe）
 mediamtx.exe mediamtx.yml
 
-# 5.（可选，报警/智能体功能）另开终端启动 YOLO 识别与豆包智能体
-npm run dev:ai        # 四进程全起（next + ws + yolo + doubao）
-# 或分开启动：npm run yolo / npm run doubao
+# 5.（可选，报警/智能体功能）另开终端启动豆包智能体
+npm run dev:ai        # 三进程全起（next + ws + doubao）
+# 或单独启动：npm run doubao
 
 # 6.（可选，无真机自测）再开一个终端运行模拟器
 npm run fake-robot
@@ -79,10 +80,9 @@ npm run fake-robot
 |---|---|---|
 | 3000 | Next.js | 网页界面、REST API、Swagger UI |
 | 3001 | WS 中枢（hub） | 机器人命令订阅 + 看板实时推送，**机器人需能访问** |
-| 8554 | MediaMTX | RTSP 入口（机器人推流到 `robot/cam`） |
+| 8554 | MediaMTX | RTSP 入口（机器人推流到 `robot/cam`；BOX 端标注流推流到 `robot/annotated`） |
 | 8889 | MediaMTX | WebRTC WHEP / WHIP（浏览器视频） |
 | 9997 | MediaMTX | Control API（仅本机，Web 服务用它改流源） |
-| 8000 | yolo（Python） | YOLOv8 识别：MJPEG 标注视频 + 截图抓帧 |
 
 ## 环境配置
 
@@ -98,8 +98,6 @@ npm run fake-robot
 | `WHEP_BASE` | `http://127.0.0.1:8889` | `http://47.115.210.5:8889` |
 | `NEXT_PUBLIC_WS_URL` | `ws://127.0.0.1:3001` | `ws://47.115.210.5:3001` |
 | `NEXT_PUBLIC_WHEP_BASE` | `http://127.0.0.1:8889` | `http://47.115.210.5:8889` |
-| `NEXT_PUBLIC_YOLO_MJPEG_URL` | `http://127.0.0.1:8000/yolo/annotated` | `http://172.29.112.47:8000/yolo/annotated` |
-| `NEXT_PUBLIC_YOLO_STATUS_URL` | `http://127.0.0.1:8000/yolo/status` | `http://172.29.112.47:8000/yolo/status` |
 | `MOCK_DOUBAO` | `0`（本地已填真实 API Key） | `1`（服务器无 Key 走模拟） |
 
 [mediamtx.yml](mediamtx.yml) 中 `webrtcICEHostNAT1To1IPs` 在服务器部署时需取消注释（公网 IP 的 NAT 映射，本地无效）。
@@ -111,10 +109,11 @@ npm run fake-robot
 | `WS_PORT` / `WS_HOST` | 3001 / 0.0.0.0 | 机器人连接的中枢地址 |
 | `ROBOT_WS_TOKEN` | 空 | 设置后机器人连接必须带 `?token=` |
 | `STREAM_PATH` | robot/cam | MediaMTX 路径名 |
+| `ANNOTATED_STREAM_PATH` | robot/annotated | BOX 端标注流推流路径（中枢自动 ensure，前端 `NEXT_PUBLIC_ANNOTATED_STREAM_PATH` 同步） |
 | `RTSP_SOURCE_URL` | 空 | 拉流模式的默认/记忆 RTSP 源（中枢启动始终为推流模式，该值仅作输入框预填记忆） |
 | `INTERNAL_SECRET` | rosgo2-dev-secret | Next.js ↔ 中枢内部 API 密钥，**生产必须修改** |
 
-YOLO / 豆包分组的其余变量见 [.env.example](.env.example)（置信度阈值、截图间隔、MJPEG 端口等，默认值均可直接使用）。
+豆包分组的其余变量见 [.env.example](.env.example)（模型、Key 等，默认值均可直接使用）。
 
 ## 接口信息
 
@@ -127,6 +126,8 @@ YOLO / 豆包分组的其余变量见 [.env.example](.env.example)（置信度�
 | `/api/status` | GET | 系统状态（机器人在线 / 心跳 / 计数） |
 | `/api/stream` | GET | 流信息（WHEP / WHIP 地址） |
 | `/api/stream/source` | POST | 切换推流/拉流模式（body: `{mode:"publish"}` 一键切回推流，或 `{mode:"pull", sourceUrl:"rtsp://…"}`；旧 body 只传 sourceUrl 仍按拉流处理） |
+| `/api/detection` | POST / GET | BOX 端上报每帧检测元数据（时间戳/坐标/置信度）/ 查最新一条 |
+| `/api/alarm/snapshot` | POST | BOX 端上传告警抓帧 JPEG（置信度超阈值时，存 yolo/image/ 供豆包分析） |
 | `/api/alarm/latest` · `/api/alarm/image` · `/api/alarm/history` | GET | 最新告警 / 抓帧截图 / 分析历史 |
 | `/api/agent/chat` | POST | 智能体聊天（服务端代调豆包，API Key 不出浏览器） |
 
@@ -198,27 +199,28 @@ curl -X POST http://localhost:3000/api/control -H "Content-Type: application/jso
 
 **视频链路自测**（需 MediaMTX 已启动）：看板「视频视图」点击**本地摄像头测试**——浏览器摄像头经 WHIP 发布到 `local/test`，再经 WHEP 拉回，验证 WebRTC 全链路。
 
-## 报警与智能体（YOLO + 豆包）
+## 报警与智能体（BOX 端识别 + 豆包）
 
 左侧导航栏三页：**Go2 控制台**（`/`）、**报警**（`/alarm`）、**智能体窗口**（`/agent`）。
 
 ### 工作流程
 
-1. **yolo 服务**（[yolo/yolo_service.py](yolo/yolo_service.py)）：经 MediaMTX 拉 `robot/cam` → YOLOv8（[modal/best.pt](modal/best.pt)）推理画框 → 浏览器看 MJPEG 标注视频（`http://<主机>:8000/yolo/annotated`）；置信度持续 > 0.6 时每 10 秒抓帧存入 `yolo/image/`
+1. **BOX 检测端**（机器狗上的 BOX 开发板，契约见 [docs/box-detection-protocol.md](docs/box-detection-protocol.md)）：本地 YOLO 推理画框（含帧时间水印）→ ① RTSP 推流标注视频到 MediaMTX `robot/annotated`（报警页左窗口经 WHEP 播放）→ ② 每帧 `POST /api/detection` 上报时间戳/坐标/置信度（中枢 WS 广播，报警页 HUD 与画面水印一一对应同步）→ ③ 置信度持续 > 0.6 时每 10 秒 `POST /api/alarm/snapshot` 上传标注帧 JPEG 存入 `yolo/image/`
 2. **doubao 智能体**（[doubaominiv2/agent.py](doubaominiv2/agent.py)）：每 2 秒轮询新截图 → 火山方舟豆包多模态分析 → 告警 JSON 写入 `doubaominiv2/results/`
 3. **报警页**：标注视频 + 最新抓帧 + 告警 JSON 美化展示（四级徽章：绿→黄→红→紫，110/119/120 高亮）
 4. **智能体窗口**：与豆包对话（文字 + 图片），Key 仅在服务端
 
+> 服务端 YOLO 识别已关闭（[yolo/yolo_service.py](yolo/yolo_service.py) 仅作 BOX 端参考模板保留，npm scripts 与 pm2 不再启动）。
+
 ### 启动
 
 ```bash
-pip install -r yolo/requirements.txt -r doubaominiv2/requirements.txt
+pip install -r doubaominiv2/requirements.txt
 cp doubaominiv2/.env.example doubaominiv2/.env   # 填入 DOUBAO_API_KEY
-npm run yolo      # 或 python yolo/yolo_service.py
 npm run doubao    # 或 python doubaominiv2/agent.py
 ```
 
-无机器人 / 无 MediaMTX 联调时，把 `.env.local` 的 `YOLO_RTSP_URL` 改为本地视频文件路径（如 `test.mp4`）或 `0`（本机摄像头）。未配置 `DOUBAO_API_KEY` 时智能体自动进入 **mock 模式**（等级轮换模拟结果，便于无 Key 联调前端）。
+无 BOX 板联调时，用 ffmpeg 向 `robot/annotated` 推一段视频模拟标注流，并用 curl 上报 `/api/detection`（命令见 [docs/box-detection-protocol.md](docs/box-detection-protocol.md)）。未配置 `DOUBAO_API_KEY` 时智能体自动进入 **mock 模式**（等级轮换模拟结果，便于无 Key 联调前端）。
 
 ## 常见问题
 
@@ -228,7 +230,7 @@ npm run doubao    # 或 python doubaominiv2/agent.py
 
 **用其他设备（手机/平板）访问？** 把 `.env.local` 中 `NEXT_PUBLIC_WS_URL`、`NEXT_PUBLIC_WHEP_BASE`、`WHEP_BASE` 的 `localhost` 改为服务器局域网 IP，`WS_ALLOWED_ORIGINS` 加入对应页面来源，`mediamtx.yml` 的 `webrtcAllowOrigins` 同步收敛。
 
-**报警页标注视频黑屏 / 一直「识别服务离线」？** ① yolo 服务是否启动（`http://<主机>:8000/yolo/status` 应返回 JSON）；② 跨设备访问时 `NEXT_PUBLIC_YOLO_MJPEG_URL` / `NEXT_PUBLIC_YOLO_STATUS_URL` 是否指向服务器 IP（`NEXT_PUBLIC_*` 在 build 时固化，改后需重新 build）；③ 防火墙是否放行 8000。
+**报警页标注视频一直「等待检测端推流」？** ① BOX 检测端是否推流到 `rtsp://<主机>:8554/robot/annotated`（先 `ffplay` 验证）；② 编码是否 H264 无 B 帧（MediaMTX 不转码）；③ 防火墙是否放行 8554。**画面正常但「检测端离线」？** 检查 BOX 是否在持续上报 `/api/detection`（3 秒内没有新数据即判离线）。
 
 **豆包分析一直不出结果？** ① doubao 服务运行中（日志显示轮询）；② `doubaominiv2/.env` 的 `DOUBAO_API_KEY` 有效（留空走 mock）；③ 看 `doubaominiv2/results/latest.json` 是否产出；④ API 超时 60s + 自动重试，网络不佳时结果延迟。
 
@@ -236,7 +238,7 @@ npm run doubao    # 或 python doubaominiv2/agent.py
 
 > **宝塔面板 / 一键部署（推荐）**：上传项目后执行
 > `SERVER_IP=服务器IP DOUBAO_API_KEY=ark-xxx bash deploy/install.sh`
-> 自动完成依赖、CPU torch、MediaMTX、`.env.local`、构建与 pm2 四进程守护，
+> 自动完成依赖、MediaMTX、`.env.local`、构建与 pm2 三进程守护，
 > 完整图文教程见 **[deploy/baota.md](deploy/baota.md)**（含防火墙端口、nginx+HTTPS、机器人端 D435i 推流接入）。
 > 日常管理：`bash deploy/start.sh` / `deploy/stop.sh` / `deploy/status.sh`；更新：`bash deploy/update.sh`（git pull + 自动重建重启）。
 
@@ -244,26 +246,23 @@ npm run doubao    # 或 python doubaominiv2/agent.py
 
 ```bash
 # 1. Node 20+ / Python 3.10+，npm install 后先改 .env.local 再构建（NEXT_PUBLIC_* 构建期固化！）
-#    需改：INTERNAL_SECRET、NEXT_PUBLIC_WS_URL、NEXT_PUBLIC_WHEP_BASE、NEXT_PUBLIC_YOLO_*（指向服务器 IP）
+#    需改：INTERNAL_SECRET、NEXT_PUBLIC_WS_URL、NEXT_PUBLIC_WHEP_BASE（指向服务器 IP）
 npm run build
 
-# 2. Python 虚拟环境（CPU 推理即可）
+# 2. Python 虚拟环境（仅豆包智能体依赖，推理已在 BOX 端）
 python3 -m venv .venv && source .venv/bin/activate
-pip install torch --index-url https://download.pytorch.org/whl/cpu
-pip install -r yolo/requirements.txt -r doubaominiv2/requirements.txt
-#    无 GUI 服务器若 opencv-python 报 libGL 错误：pip install opencv-python-headless
+pip install -r doubaominiv2/requirements.txt
 
 # 3. 豆包 key：cp doubaominiv2/.env.example doubaominiv2/.env 并填入
 # 4. MediaMTX：下载 Linux 二进制 → ./mediamtx mediamtx.yml（取消注释 webrtcICEHostNAT1To1IPs）
-# 5. pm2 守护：rosgo2-web（npm run start）/ rosgo2-yolo / rosgo2-doubao，pm2 save && pm2 startup
+# 5. pm2 守护：rosgo2-web（npm run start）/ rosgo2-doubao / rosgo2-mtx，pm2 save && pm2 startup
 ```
 
-**防火墙**：放行 3000（Web）、3001（机器人 WS）、8554（RTSP）、8889（WebRTC）、8000（MJPEG，仅内网观看时可只放行内网网段）。
+**防火墙**：放行 3000（Web）、3001（机器人 WS）、8554（RTSP，含 BOX 端标注流推流入口）、8889（WebRTC）。
 
 **注意事项**：
 - `NEXT_PUBLIC_*` 变量在 `npm run build` 时内联进前端产物，改 IP 后必须重新 build
-- yolo 服务默认从 MediaMTX 拉 `rtsp://127.0.0.1:8554/robot/cam`（与控制台视频同源），直连机器人 RTSP 改 `YOLO_RTSP_URL`
-- CPU 推理 720p 约 1–3 fps，MJPEG 画面卡顿属正常（`YOLO_INFER_INTERVAL` 跳帧可调）
+- BOX 检测端推流/上报契约见 [docs/box-detection-protocol.md](docs/box-detection-protocol.md)：推流到 `robot/annotated`、每帧 `POST /api/detection`、超阈值 `POST /api/alarm/snapshot`
 - `DOUBAO_API_KEY` 仅存服务端（`.env.local` / `doubaominiv2/.env`），**严禁**写入 `NEXT_PUBLIC_*`
 
 ## 系统架构
@@ -278,21 +277,21 @@ pip install -r yolo/requirements.txt -r doubaominiv2/requirements.txt
         │ POST /api/control            │WS      │(x-internal-secret)
         │ POST /api/sensors ◄──────────┼────┐   ▼
         │                              │/ws/┌──────────────────────┐
-        │  WHEP (WebRTC)               │robot│ Next.js API routes   │
-        │  MJPEG (报警页视频)           │    └──────────────────────┘
-        ▼                              │
-┌───────────────┐    RTSP 推流 ┌───────┴────────┐
-│  MediaMTX     │◄────────────│  机器狗 (Go2)   │
-│ :8554 :8889   │   robot/cam │  WS 订阅 +      │
-│ :9997         │             │  HTTP 上报 +    │
-└───────▲───────┘             │  RTSP 推流      │
-        │ RTSP 拉流            └─────────────────┘
-        │
-┌───────┴────────┐  截图      ┌──────────────────┐  豆包 API   ┌────────────┐
-│ yolo 服务 :8000 │──yolo/ ──►│ doubao 智能体     │──HTTP─────►│ 火山方舟    │
-│ YOLOv8 推理+    │  image/   │ 轮询截图 → 分析   │             │ doubao-    │
-│ MJPEG + 抓帧    │           │ → results/*.json │             │ seed-mini  │
-└────────────────┘            └──────────────────┘             └────────────┘
+        │  WHEP (WebRTC，含报警页)      │robot│ Next.js API routes   │
+        ▼                              │    └──────────────────────┘
+┌───────────────┐  RTSP 推流   ┌───────┴────────┐  标注流 ┌─────────────────┐
+│  MediaMTX     │◄────────────│  机器狗 (Go2)   │ RTSP    │ BOX 检测端       │
+│ :8554 :8889   │  robot/cam  │  WS 订阅 +      │◄───────│ 推理画框+水印     │
+│ :9997         │             │  HTTP 上报 +    │robot/  │ → /api/detection │
+└───────▲───────┘             │  RTSP 推流      │annotated│ → /api/alarm/    │
+        │                     └─────────────────┘        │    snapshot     │
+        │ 抓帧 POST /api/alarm/snapshot（BOX 上传标注帧 JPEG） │            │
+        ▼                                                ▼
+┌───────────────┐  截图      ┌──────────────────┐  豆包 API   ┌────────────┐
+│ yolo/image/   │──轮询────►│ doubao 智能体     │──HTTP─────►│ 火山方舟    │
+│ (截图存储)     │  image/   │ 轮询截图 → 分析   │             │ doubao-    │
+│               │           │ → results/*.json │             │ seed-mini  │
+└───────────────┘           └──────────────────┘             └────────────┘
 ```
 
 WS 中枢是唯一权威内存状态（传感器快照、命令队列、日志）；Next.js API 是无状态校验转发层，经 `x-internal-secret` 鉴权调用中枢内部端点。
@@ -307,7 +306,7 @@ WS 中枢是唯一权威内存状态（传感器快照、命令队列、日志�
 - 📋 命令日志：完整生命周期追踪（排队 → 发送 → 接受 → 完成 / 超时 / 拒绝）
 - 📡 机器人在线状态：WebSocket 心跳检测，离线自动禁用控制
 - 🧪 无真机自测：`fake-robot` 模拟器 + 本地摄像头 WHIP 测试通道
-- 🚨 YOLOv8 报警：实时标注视频（MJPEG）+ 置信度超阈值自动抓帧
+- 🚨 BOX 端识别报警：标注视频 RTSP 推流 → WHEP 实时播放 + 每帧元数据 HUD（时间戳/坐标/置信度与画面水印同步）+ 置信度超阈值自动抓帧
 - 🤖 豆包智能体：截图多模态分析输出告警 JSON（绿/黄/红/紫 四级）+ 聊天窗口
 
 ## 技术栈与目录
@@ -316,26 +315,28 @@ Next.js 16（App Router）+ TypeScript + Tailwind CSS v4 + zod 4 + ws + swagger-
 
 ```
 ROSGO2Web/
-├── package.json                          # 脚本：dev（双进程）/ dev:ai（四进程）/ build / start / fake-robot / yolo / doubao / stop / typecheck
+├── package.json                          # 脚本：dev（双进程）/ dev:ai（三进程）/ build / start / fake-robot / doubao / stop / typecheck
 ├── start.cmd / stop.cmd                  # Windows 一键启动 / 终止（bun dev + MediaMTX + 自动开浏览器）
-├── .env.example / .env.local             # 环境变量模板 / 本地配置（含 YOLO / 豆包分组）
+├── .env.example / .env.local             # 环境变量模板 / 本地配置（含标注流路径 / 豆包分组）
 ├── mediamtx.yml                          # MediaMTX 配置（RTSP :8554 / WebRTC :8889 / API :9997，推流模式）
 │
 ├── docs/                                 # ── 协议文档 ──
 │   ├── robot-integration.md              #   机器人端对接总文档（三通道 + Jetson/ROS2 完整示例）
+│   ├── box-detection-protocol.md         #   BOX 检测端对接：标注流 RTSP 推流 + /api/detection + /api/alarm/snapshot + 同步约定
+│   ├── android-integration.md            #   安卓端对接：RTSP 播放（ExoPlayer）+ HTTP 轮询传感器/告警
 │   └── video-protocols.md                #   视频协议：RTSP / WHEP / WHIP / MediaMTX Control API
 ├── deploy/                               # ── Linux 部署 ──
 │   ├── baota.md / install.sh             #   宝塔教程 / 一键安装脚本
 │   └── start.sh / stop.sh / status.sh / update.sh / ecosystem.config.cjs
 │
 ├── types/                                # ── 共享类型与校验（前端 + API + 中枢三方共用）──
-│   ├── schemas.ts                        #   zod schema：sensor / controlCommand / robotMsg / alarmResult / agentChat
-│   ├── index.ts                          #   共享 TS 类型：CommandEvent / DashboardMsg / StreamInfo / AlarmResult 等
+│   ├── schemas.ts                        #   zod schema：sensor / detection / controlCommand / robotMsg / alarmResult / agentChat
+│   ├── index.ts                          #   共享 TS 类型：CommandEvent / DashboardMsg / DetectionRecord / StreamInfo / AlarmResult 等
 │   └── swagger-ui-dist.d.ts              #   swagger-ui-dist 本地类型声明（包无 .d.ts）
 │
 ├── server/                               # ── WS 中枢（独立进程 :3001，唯一权威内存状态）──
 │   ├── ws-server.ts                      #   HTTP 服务：/ws/robot、/ws/dashboard、/internal/*、超时与优雅关闭
-│   ├── store.ts                          #   内存状态：传感器快照+环形缓冲(500)、命令历史(200)、日志(200)
+│   ├── store.ts                          #   内存状态：传感器快照+环形缓冲(500)、最新检测元数据、命令历史(200)、日志(200)
 │   ├── protocol.ts                       #   消息构造（PROTOCOL_VERSION=1）
 │   └── mediamtx.ts                       #   MediaMTX Control API 客户端（ensurePath / getPathState）
 │
@@ -344,7 +345,7 @@ ROSGO2Web/
 │   ├── webrtcSignaling.ts                #   WHEP/WHIP HTTP 信令助手
 │   ├── controlMappings.ts                #   按键/方向 → 速度命令、速度滑条映射
 │   ├── format.ts                         #   中文标签 + 时间/数字格式化
-│   ├── alarmFiles.ts                     #   报警文件路径与安全读取（白名单防穿越、原子读重试）
+│   ├── alarmFiles.ts                     #   报警文件路径与安全读写（白名单防穿越、截图原子写入/读取重试）
 │   └── doubaoClient.ts                   #   豆包 responses 客户端 + 告警 JSON 容错解析
 │
 ├── hooks/                                # ── React hooks（全部 "use client"）──
@@ -357,7 +358,7 @@ ROSGO2Web/
 ├── components/
 │   ├── nav/Sidebar.tsx                   #   左侧导航栏：Go2 控制台 / 报警 / 智能体窗口
 │   ├── dashboard/                        #   看板：Dashboard（组合根）/ StatusBar / VideoPanel / ControlPad / TelemetryPanel / CommandLog
-│   ├── alarm/                            #   报警页：AlarmPage（组合根）/ AlarmVideo（MJPEG 断流检测）/ AlarmResultPanel（告警 JSON 美化）
+│   ├── alarm/                            #   报警页：AlarmPage（组合根）/ AlarmVideo（WHEP 标注流 + 检测元数据 HUD）/ AlarmResultPanel（告警 JSON 美化）
 │   ├── agent/AgentPage.tsx               #   智能体窗口：豆包聊天 + 图片上传 + 分析历史
 │   └── ui/BatteryGauge.tsx               #   电池 270° 弧形表盘（SVG）
 │
@@ -367,31 +368,28 @@ ROSGO2Web/
 │   ├── alarm/ · agent/ · docs/           #   报警页 · 智能体页 · Swagger UI 文档页（/docs）
 │   └── api/                              #   REST API（全部 force-dynamic）
 │       ├── sensors/route.ts              #     POST 传感器上报（zod 校验 → 中枢广播）/ GET 最新快照
+│       ├── detection/route.ts            #     POST BOX 检测元数据上报（zod 校验 → 中枢广播）/ GET 最新一条
 │       ├── control/route.ts              #     POST 控制命令（UUID → 中枢推送；离线 409）/ GET 历史
 │       ├── status/route.ts               #     GET 系统状态
 │       ├── stream/                       #     GET 流信息 / POST 修改 RTSP 源
-│       ├── alarm/                        #     latest / image / history（读 yolo + doubao 产物）
+│       ├── alarm/                        #     snapshot（BOX 上传抓帧）/ latest / image / history（读截图 + doubao 产物）
 │       └── agent/chat/route.ts           #     POST 智能体聊天（服务端代调豆包）
 │
 ├── public/openapi.json                   # OpenAPI 3.1 规范（含 alarm / agent 端点与 schema）
 │
-├── yolo/                                 # ── YOLOv8 识别服务（Python，npm run yolo）──
-│   ├── config.py / yolo_service.py       #   相对路径配置 + 拉流→推理画框→MJPEG(:8000)+置信度抓帧
-│   └── requirements.txt                  #   ultralytics / opencv-python / python-dotenv
+├── yolo/                                 # ── 已废弃：服务端 YOLO 识别（推理迁移至 BOX 端，仅作参考模板）──
+│   ├── config.py / yolo_service.py       #   相对路径配置 + 拉流→推理画框→MJPEG(:8000)+置信度抓帧（BOX 端参考实现）
+│   └── requirements.txt                  #   ultralytics / opencv-python / python-dotenv（BOX 端才需要）
 │
 ├── doubaominiv2/                         # ── 豆包智能体（Python，npm run doubao）──
 │   ├── config.py / doubao.py / agent.py  #   配置 + responses 客户端（三层容错解析 + mock）+ 轮询分析
 │   └── requirements.txt / .env.example   #   requests / python-dotenv；key 模板（.env 已 gitignore）
 │
-├── modal/                                # YOLO 模型权重
-│   ├── best.pt                           #   PyTorch 权重（yolo 服务默认加载，缺失回退 onnx）
-│   └── best.onnx
-│
 └── scripts/                              # ── 开发工具 ──
     ├── fake-robot.mjs                    #   模拟机器人：WS 订阅 + 心跳 1Hz + 2Hz 传感器上报 + 自动 ack
     ├── sample-sensor.json                #   传感器上报参考样例
     ├── python-spawn.mjs                  #   跨平台 Python 启动助手（python3→python 探测 + PYTHONUTF8）
-    └── start-yolo.mjs / start-doubao.mjs #   npm run yolo / doubao 的启动器
+    └── start-yolo.mjs / start-doubao.mjs #   start-doubao（npm run doubao）；start-yolo 已废弃不再引用
 ```
 
 ### 功能 → 文件速查
@@ -405,3 +403,5 @@ ROSGO2Web/
 | 视频协议细节（RTSP/WHEP/WHIP） | **[docs/video-protocols.md](docs/video-protocols.md)** + [lib/webrtcSignaling.ts](lib/webrtcSignaling.ts)、[hooks/useWebRTCPlayer.ts](hooks/useWebRTCPlayer.ts)（实现） |
 | WS 协议 / 心跳 / 命令超时 | [server/ws-server.ts](server/ws-server.ts) |
 | 机器人端对接 | **[docs/robot-integration.md](docs/robot-integration.md)** + [public/openapi.json](public/openapi.json) + [scripts/sample-sensor.json](scripts/sample-sensor.json) |
+| 安卓端对接（播放 + 轮询） | **[docs/android-integration.md](docs/android-integration.md)**（RTSP/ExoPlayer 播放 + 传感器/告警 HTTP 轮询） |
+| BOX 检测端对接（标注流 + 元数据） | **[docs/box-detection-protocol.md](docs/box-detection-protocol.md)**（RTSP 推流 + /api/detection + /api/alarm/snapshot + 同步约定） |

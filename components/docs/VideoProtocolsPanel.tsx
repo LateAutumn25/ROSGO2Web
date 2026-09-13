@@ -26,7 +26,7 @@ const LABELS: Record<string, Record<string, string>> = {
     jetson: "Jetson GStreamer 管道",
     ros2: "ROS2 对接要点",
     targetUrl: "推流地址",
-    dashboard: "看板与 yolo 配置",
+    dashboard: "看板与检测端配置",
     depth: "深度流说明",
   },
   webrtc: {

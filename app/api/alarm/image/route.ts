@@ -21,7 +21,7 @@ export async function GET(request: Request) {
   const buffer = await readImageWithRetry(path.join(process.cwd(), "yolo", "image", name));
   if (buffer === null) {
     return NextResponse.json(
-      { error: "image_not_found", message: "暂无告警截图（置信度超过阈值后由 YOLO 服务自动抓取）" },
+      { error: "image_not_found", message: "暂无告警截图（置信度超过阈值后由检测端自动抓帧上传）" },
       { status: 404 }
     );
   }

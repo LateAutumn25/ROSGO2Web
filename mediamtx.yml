@@ -18,5 +18,7 @@ apiAddress: :9997
 paths:
   robot/cam:
     source: publisher
+  robot/annotated: # BOX 端 YOLO 标注流（推流方：BOX 开发板，报警页 WHEP 播放）
+    source: publisher
   local/test:
     source: publisher

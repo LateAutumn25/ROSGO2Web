@@ -35,9 +35,10 @@ fi
 
 echo "==> 重启受影响的进程"
 pm2 restart rosgo2-web
-echo "$CHANGED" | grep -qE '^(yolo|modal)/' && pm2 restart rosgo2-yolo || true
 echo "$CHANGED" | grep -qE '^doubaominiv2/' && pm2 restart rosgo2-doubao || true
 echo "$CHANGED" | grep -qE '^mediamtx\.yml' && pm2 restart rosgo2-mtx || true
+# 历史遗留的 rosgo2-yolo 进程清理（YOLO 已迁移至 BOX 端）
+pm2 delete rosgo2-yolo 2>/dev/null || true
 pm2 save
 
 echo ""

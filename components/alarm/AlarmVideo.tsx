@@ -1,95 +1,145 @@
 "use client";
 /**
- * YOLO 标注视频窗口：MJPEG <img> 直连 yolo 服务。
- * MJPEG 中途断开时 <img> 不触发 onerror（画面冻结在最后一帧），
- * 故由父组件轮询 /yolo/status 心跳兜底：离线显示遮罩，恢复时带 cache-buster 重设 src。
+ * BOX 端标注视频窗口：WHEP 播放 MediaMTX 的 robot/annotated 路径
+ * （BOX 板推理画框后 RTSP 推流 → MediaMTX → WebRTC 上屏）。
+ * 标注框与置信度由 BOX 画在帧内（画面天然同步），帧时间水印烧录在帧上；
+ * 检测元数据（时间戳/坐标/置信度）经 POST /api/detection → 中枢 WS 广播，
+ * HUD 显示最新一帧的帧时间/服务器收到/传输延迟，凭水印一一对应确认同步。
+ * 视频通道（WHEP）与数据通道（WS）相互独立：中枢断开不影响画面，反之亦然。
  */
 import { useEffect, useRef, useState } from "react";
+import type { DetectionRecord } from "@/types";
+import { useWebRTCPlayer } from "@/hooks/useWebRTCPlayer";
+import { PHASE_COLOR, PHASE_LABEL } from "@/components/dashboard/VideoPanel";
+import { formatClock } from "@/lib/format";
 
-const MJPEG_URL = process.env.NEXT_PUBLIC_YOLO_MJPEG_URL ?? "http://localhost:8000/yolo/annotated";
+const WHEP_BASE = process.env.NEXT_PUBLIC_WHEP_BASE ?? "http://localhost:8889";
+const ANNOTATED_PATH = process.env.NEXT_PUBLIC_ANNOTATED_STREAM_PATH ?? "robot/annotated";
+const DETECTION_STALE_MS = 3000; // 检测元数据超过该时长视为停止上报
 
-/** yolo 服务 /yolo/status 响应（父组件 AlarmPage 轮询后传入） */
-export interface YoloStatus {
-  service: string;
-  source: string;
-  source_connected: boolean;
-  last_frame_at: number | null;
-  max_conf: number;
-  box_count: number;
-  conf_threshold: number;
-  snapshot_interval: number;
-  last_snapshot: string | null;
-  last_snapshot_at: number | null;
-}
+export function AlarmVideo({
+  detection,
+  wsOnline,
+}: {
+  detection: DetectionRecord | null;
+  wsOnline: boolean;
+}) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const { phase, error, resolution } = useWebRTCPlayer(
+    `${WHEP_BASE}/${ANNOTATED_PATH}/whep`,
+    true,
+    videoRef
+  );
 
-export function AlarmVideo({ status, offline }: { status: YoloStatus | null; offline: boolean }) {
-  const [src, setSrc] = useState(MJPEG_URL);
-  const [imgFailed, setImgFailed] = useState(false);
-  const wasOffline = useRef(offline);
-
-  // 离线 → 在线：cache-buster 重设 src，强制重建 MJPEG 连接
+  // 1s 心跳：驱动检测新鲜度判定与 HUD 刷新
+  const [now, setNow] = useState(Date.now());
   useEffect(() => {
-    if (!offline && wasOffline.current) {
-      setSrc(`${MJPEG_URL}${MJPEG_URL.includes("?") ? "&" : "?"}t=${Date.now()}`);
-      setImgFailed(false);
-    }
-    wasOffline.current = offline;
-  }, [offline]);
-
-  // 服务在线但 <img> 加载失败：周期性自动重试
-  useEffect(() => {
-    if (!imgFailed || offline) return;
-    const t = setInterval(() => {
-      setSrc(`${MJPEG_URL}${MJPEG_URL.includes("?") ? "&" : "?"}t=${Date.now()}`);
-    }, 3000);
+    const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
-  }, [imgFailed, offline]);
+  }, []);
 
-  const showOverlay = offline || imgFailed;
+  const detectionStale =
+    detection === null || now - detection.receivedAt >= DETECTION_STALE_MS;
+  const waitingPhase =
+    phase === "waiting" || phase === "connecting" || phase === "reconnecting" || phase === "idle";
+
+  // 传输延迟：BOX 时钟与服务器时钟未同步（或未带 timestamp）时显示占位
+  const latencyText =
+    detection && detection.data.timestamp !== undefined
+      ? (() => {
+          const latency = detection.receivedAt - detection.data.timestamp;
+          return latency >= 0 ? `传输延迟 ≈${latency}ms` : "时钟未同步（BOX 需 NTP 对时）";
+        })()
+      : "时钟未同步（未上报 timestamp）";
 
   return (
     <section className="panel bg-surface border border-border rounded-lg p-4 flex flex-col gap-3">
       <header className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-ink-muted tracking-wide">YOLOv8 实时标注视频</h2>
-        {status && !offline && (
+        <h2 className="text-sm font-semibold text-ink-muted tracking-wide">BOX 端实时标注视频</h2>
+        {detection && (
           <span className="num text-xs text-ink-muted">
-            置信度 {status.max_conf.toFixed(2)} · {status.box_count} 个目标
+            置信度 {detection.data.max_conf.toFixed(2)} · {detection.data.boxes.length} 个目标
+            {detection.data.width > 0 && ` · ${detection.data.width}×${detection.data.height}`}
           </span>
         )}
       </header>
 
       {/* 16:9 视频舞台 */}
       <div className="relative w-full aspect-video overflow-hidden rounded-md border border-border bg-black">
-        {/* eslint-disable-next-line @next/next/no-img-element -- MJPEG 流必须 <img>，next/image 不支持流式 multipart */}
-        <img
-          src={src}
-          alt="YOLO 标注视频流"
-          className="h-full w-full object-contain"
-          onLoad={() => setImgFailed(false)}
-          onError={() => setImgFailed(true)}
-        />
+        <video ref={videoRef} autoPlay playsInline muted className="h-full w-full object-contain" />
 
-        {showOverlay && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-bg/85 text-center">
-            <span className={`led ${offline ? "led-critical" : "led-warn"}`} />
-            <p className="text-sm font-medium text-ink">{offline ? "识别服务离线" : "视频连接中断，自动重连中…"}</p>
-            <p className="text-xs text-ink-muted">
-              {offline ? "请确认 yolo 服务已启动（npm run yolo）且拉流地址可达" : "正在重试 MJPEG 连接"}
+        {/* 左上角：播放相位 */}
+        <div
+          className="absolute top-2 left-2 flex items-center gap-2 rounded bg-bg/80 px-2 py-1 text-xs"
+          style={{ color: PHASE_COLOR[phase] }}
+        >
+          <span
+            className="led"
+            style={{ background: PHASE_COLOR[phase], boxShadow: `0 0 6px ${PHASE_COLOR[phase]}` }}
+          />
+          {PHASE_LABEL[phase]}
+          {resolution && phase === "playing" && (
+            <span className="text-ink-muted">
+              {resolution.w}×{resolution.h}
+            </span>
+          )}
+        </div>
+
+        {/* 右上角：最新一帧检测元数据（与帧上水印一一对应） */}
+        {!detectionStale && detection && (
+          <div className="absolute top-2 right-2 rounded bg-bg/80 px-2 py-1 text-right text-xs text-ink-muted">
+            <p className="text-ink">
+              帧时间 <span className="num">{formatClock(detection.data.timestamp ?? detection.receivedAt)}</span>
+            </p>
+            <p>
+              服务器收到 <span className="num">{formatClock(detection.receivedAt)}</span>
+            </p>
+            <p>{latencyText}</p>
+            <p>
+              置信度 <span className="num">{detection.data.max_conf.toFixed(2)}</span> ·{" "}
+              <span className="num">{detection.data.boxes.length}</span> 个目标
             </p>
           </div>
         )}
 
-        {/* 运行信息角标 */}
-        {!showOverlay && status && status.last_snapshot && (
-          <div className="absolute top-2 right-2 rounded bg-bg/80 px-2 py-1 text-xs text-ink-muted">
-            最近截图 {status.last_snapshot}
+        {/* 连接失败：全屏遮罩 */}
+        {phase === "failed" && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-bg/85 text-center">
+            <span className="led led-critical" />
+            <p className="text-sm font-medium text-ink">视频连接失败，自动重连中…</p>
+            {error && <p className="text-xs text-ink-muted">{error}</p>}
+          </div>
+        )}
+
+        {/* 等待推流：全屏遮罩（MediaMTX 无 publisher 时 WHEP 返回 404，播放器自动重试） */}
+        {waitingPhase && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-bg/85 text-center">
+            <span className="led led-warn" />
+            <p className="text-sm font-medium text-ink">等待检测端推流…</p>
+            <p className="text-xs text-ink-muted">
+              BOX 板需推流到 rtsp://主机IP:8554/{ANNOTATED_PATH}（H.264 无 B 帧，建议 720p30）
+            </p>
+          </div>
+        )}
+
+        {/* 播放中但检测数据停止上报：角标提示 */}
+        {phase === "playing" && detectionStale && (
+          <div className="absolute bottom-2 left-2 rounded bg-warn/90 px-2 py-1 text-xs font-medium text-bg">
+            检测数据已停止上报（视频可能已冻结）
+          </div>
+        )}
+
+        {/* 中枢断开：数据通道不可用，视频不受影响 */}
+        {!wsOnline && (
+          <div className="absolute bottom-2 right-2 rounded bg-bg/80 px-2 py-1 text-xs text-ink-muted">
+            与中枢断开，检测数据不可用（视频不受影响）
           </div>
         )}
       </div>
 
       <p className="text-xs text-ink-muted">
-        视频与 Go2 控制台同源（MediaMTX robot/cam），经 YOLOv8 推理后绘制标注框；置信度持续超过{" "}
-        {status?.conf_threshold ?? 0.6} 时每 {status?.snapshot_interval ?? 10} 秒自动抓帧。
+        BOX 端 YOLO 推理并绘制标注框（含帧时间水印）→ RTSP 推流至 MediaMTX {ANNOTATED_PATH} →
+        WHEP 播放；检测元数据经 POST /api/detection 实时下发，HUD 帧时间与画面水印一一对应。
       </p>
     </section>
   );

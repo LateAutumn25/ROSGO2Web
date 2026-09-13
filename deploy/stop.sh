@@ -7,9 +7,9 @@ if ! command -v pm2 >/dev/null 2>&1; then
   exit 1
 fi
 
-pm2 stop rosgo2-web rosgo2-yolo rosgo2-doubao rosgo2-mtx
+pm2 stop rosgo2-web rosgo2-doubao rosgo2-mtx
 pm2 save
 
 echo ""
 echo "==> 已停止。重新启动：bash deploy/start.sh"
-echo "    彻底删除进程定义（宝塔面板中也会消失）：pm2 delete rosgo2-web rosgo2-yolo rosgo2-doubao rosgo2-mtx"
+echo "    彻底删除进程定义（宝塔面板中也会消失）：pm2 delete rosgo2-web rosgo2-doubao rosgo2-mtx"

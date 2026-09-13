@@ -1,8 +1,10 @@
 /**
- * 报警相关文件路径与安全读取（仅服务端 API 路由使用）。
+ * 报警相关文件路径与安全读写（仅服务端 API 路由使用）。
  * 所有路径基于 process.cwd()（npm scripts 均从项目根启动，Windows/Linux 一致），
- * 依赖的目录由 yolo / doubaominiv2 两个 Python 服务产出。
+ * 告警截图由 BOX 端检测服务经 POST /api/alarm/snapshot 上传，
+ * 分析结果由 doubaominiv2 智能体轮询截图后产出。
  */
+import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -46,4 +48,74 @@ export async function readImageWithRetry(filePath: string): Promise<Buffer | nul
     }
   }
   return null;
+}
+
+/**
+ * 保存 BOX 端上传的告警截图（字节已做 JPEG 魔数校验）。
+ * 命名与 yolo_service.save_snapshot 同约定：YYYYMMDD_HHMMSS.jpg（服务器时钟），
+ * 同秒碰撞加 _xxx 后缀（仍碰撞则 _001.._999 递增重试）。
+ * 并发安全：先写唯一临时文件，再用硬链接原子占名（EEXIST = 名字已被占用，换后缀），
+ * 读方（/api/alarm/image、doubao 轮询）永远看不到半截图；同秒并发互不覆盖。
+ * latest.jpg 同样用唯一 tmp + rename 原子更新（Windows EBUSY 时重试一次）。
+ */
+export async function saveSnapshotImage(bytes: Buffer): Promise<string> {
+  await fs.mkdir(YOLO_IMAGE_DIR, { recursive: true });
+  const stamp = () => {
+    const d = new Date();
+    const pad = (n: number, w = 2) => String(n).padStart(w, "0");
+    return (
+      `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}` +
+      `_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`
+    );
+  };
+
+  // 唯一临时文件（每次请求独立，互不截断；.tmp 后缀不会被 *.jpg 轮询扫到）
+  const tmp = path.join(
+    YOLO_IMAGE_DIR,
+    `.snap-${process.pid}-${randomBytes(4).toString("hex")}.tmp`
+  );
+  await fs.writeFile(tmp, bytes);
+
+  // 原子占名：硬链接保证名字出现即内容完整；EEXIST 说明并发请求已占名，换后缀重试
+  const base = stamp(); // 只取一次，避免循环内跨秒漂移
+  let name = "";
+  for (let i = -1; i <= 1000; i++) {
+    name =
+      i < 0
+        ? `${base}.jpg`
+        : `${base}_${String(i === 0 ? Math.floor(Date.now() / 100) % 1000 : i - 1).padStart(3, "0")}.jpg`;
+    try {
+      await fs.link(tmp, path.join(YOLO_IMAGE_DIR, name));
+      break;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "EEXIST") {
+        await fs.rm(tmp, { force: true }).catch(() => {});
+        throw err;
+      }
+    }
+  }
+  await fs.rm(tmp, { force: true }).catch(() => {});
+  if (!name) throw new Error("同秒快照超过 1000 张，写入失败");
+
+  // latest.jpg 原子更新：唯一 tmp + rename（覆盖正名是本意）
+  const latestTmp = path.join(
+    YOLO_IMAGE_DIR,
+    `.latest-${process.pid}-${randomBytes(4).toString("hex")}.tmp`
+  );
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await fs.writeFile(latestTmp, bytes);
+      await fs.rename(latestTmp, LATEST_IMAGE_PATH);
+      break;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (attempt === 0 && (code === "EBUSY" || code === "EPERM" || code === "EAGAIN")) {
+        await new Promise((r) => setTimeout(r, 150));
+        continue;
+      }
+      await fs.rm(latestTmp, { force: true }).catch(() => {});
+      throw err;
+    }
+  }
+  return name;
 }

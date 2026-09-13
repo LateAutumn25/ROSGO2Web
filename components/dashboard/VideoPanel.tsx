@@ -11,7 +11,8 @@ import { useWhipPublisher } from "@/hooks/useWhipPublisher";
 const WHEP_BASE = process.env.NEXT_PUBLIC_WHEP_BASE ?? "http://localhost:8889";
 const TEST_PATH = "local/test"; // mediamtx.yml 中的本地摄像头测试通道
 
-const PHASE_LABEL: Record<PlayerPhase, string> = {
+/** 播放相位文案/颜色映射（AlarmVideo 复用同一套展示） */
+export const PHASE_LABEL: Record<PlayerPhase, string> = {
   idle: "已停止",
   connecting: "连接中…",
   playing: "播放中",
@@ -20,7 +21,7 @@ const PHASE_LABEL: Record<PlayerPhase, string> = {
   failed: "连接失败",
 };
 
-const PHASE_COLOR: Record<PlayerPhase, string> = {
+export const PHASE_COLOR: Record<PlayerPhase, string> = {
   idle: "var(--color-ink-muted)",
   connecting: "var(--color-accent)",
   playing: "var(--color-ok)",

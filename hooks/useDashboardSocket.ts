@@ -2,10 +2,17 @@
 /**
  * 看板 WS 客户端：连接 /ws/dashboard，自动重连（指数退避 + 抖动）。
  * welcome 消息会一次性下发全量状态，因此重连后状态可自愈。
- * Dashboard 持有本 hook 的唯一实例，状态向下传递（无组件内独立连接）。
+ * Dashboard / 报警页各持有本 hook 的一个实例，状态向下传递（无组件内独立连接）。
  */
 import { useEffect, useState } from "react";
-import type { CommandEvent, DashboardMsg, LogEntry, SensorRecord, StreamInfo } from "@/types";
+import type {
+  CommandEvent,
+  DashboardMsg,
+  DetectionRecord,
+  LogEntry,
+  SensorRecord,
+  StreamInfo,
+} from "@/types";
 
 export interface DashboardState {
   wsStatus: "connecting" | "open" | "closed";
@@ -14,6 +21,7 @@ export interface DashboardState {
   lastHeartbeatAt: number | null;
   lastSensorAt: number | null;
   sensor: SensorRecord | null;
+  detection: DetectionRecord | null;
   commands: CommandEvent[];
   stream: StreamInfo | null;
   logs: LogEntry[];
@@ -26,6 +34,7 @@ const initialState: DashboardState = {
   lastHeartbeatAt: null,
   lastSensorAt: null,
   sensor: null,
+  detection: null,
   commands: [],
   stream: null,
   logs: [],
@@ -41,6 +50,7 @@ function reduce(s: DashboardState, msg: DashboardMsg): DashboardState {
         lastHeartbeatAt: msg.lastHeartbeatAt,
         lastSensorAt: msg.lastSensorAt,
         stream: msg.stream,
+        detection: msg.detection ?? null,
         commands: msg.commands,
         logs: msg.logs.slice(-200),
       };
@@ -49,6 +59,11 @@ function reduce(s: DashboardState, msg: DashboardMsg): DashboardState {
         ...s,
         sensor: { data: msg.data, receivedAt: msg.receivedAt },
         lastSensorAt: msg.receivedAt,
+      };
+    case "detection":
+      return {
+        ...s,
+        detection: { data: msg.data, receivedAt: msg.receivedAt },
       };
     case "robotStatus":
       return {

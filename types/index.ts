@@ -2,7 +2,7 @@
  * 共享类型定义 —— Next.js 前端/API 与 WS 中枢共同使用。
  * 传感器与命令的 zod schema 见 ./schemas.ts（同时是机器人端对接文档的依据）。
  */
-import type { ControlCommand, SensorData } from "./schemas";
+import type { ControlCommand, DetectionData, SensorData } from "./schemas";
 
 export * from "./schemas";
 
@@ -30,6 +30,13 @@ export interface CommandEvent {
 
 export interface SensorRecord {
   data: SensorData;
+  receivedAt: number; // 服务器收到时间 ms
+}
+
+// ─── 检测记录（BOX 端推理，POST /api/detection 上报）─────────────────
+
+export interface DetectionRecord {
+  data: DetectionData;
   receivedAt: number; // 服务器收到时间 ms
 }
 
@@ -66,6 +73,7 @@ export interface DashboardWelcomeMsg {
   lastHeartbeatAt: number | null;
   lastSensorAt: number | null;
   stream: StreamInfo | null;
+  detection: DetectionRecord | null; // 最新 BOX 检测（WS 重连自愈）
   commands: CommandEvent[]; // 新 → 旧
   logs: LogEntry[];
 }
@@ -73,6 +81,12 @@ export interface DashboardWelcomeMsg {
 export interface SnapshotMsg {
   type: "snapshot";
   data: SensorData;
+  receivedAt: number;
+}
+
+export interface DetectionMsg {
+  type: "detection";
+  data: DetectionData;
   receivedAt: number;
 }
 
@@ -105,6 +119,7 @@ export interface StreamMsg {
 export type DashboardMsg =
   | DashboardWelcomeMsg
   | SnapshotMsg
+  | DetectionMsg
   | RobotStatusMsg
   | CommandEventMsg
   | LogMsg

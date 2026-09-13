@@ -1,8 +1,8 @@
 "use client";
 /**
- * 智能体窗口：豆包 miniv2 多模态对话（文字 + 可选图片）+ yolo 截图分析历史。
+ * 智能体窗口：豆包 miniv2 多模态对话（文字 + 可选图片）+ 检测截图分析历史。
  * 聊天经 POST /api/agent/chat 由服务端调豆包（API key 不出浏览器）；
- * 历史来自 /api/alarm/history（doubao 智能体对 yolo 截图的自动分析记录）。
+ * 历史来自 /api/alarm/history（doubao 智能体对检测截图的自动分析记录）。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AlarmResult } from "@/types";
@@ -237,7 +237,7 @@ export function AgentPage() {
         {/* 右：分析历史 */}
         <section className="panel bg-surface border border-border rounded-lg p-4 flex flex-col gap-3 xl:col-span-5">
           <header className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-ink-muted tracking-wide">yolo 截图分析历史</h2>
+            <h2 className="text-sm font-semibold text-ink-muted tracking-wide">检测截图分析历史</h2>
             <span className="text-xs text-ink-muted">自动识别 → 豆包分析</span>
           </header>
 
@@ -247,7 +247,7 @@ export function AgentPage() {
             ) : !history || history.length === 0 ? (
               <div className="flex flex-col items-center gap-2 rounded-md border border-dashed border-border bg-surface-2/40 py-8 text-center">
                 <span className="led led-muted" />
-                <p className="text-sm text-ink-muted">暂无分析记录 —— yolo 抓帧触发豆包分析后会显示在这里</p>
+                <p className="text-sm text-ink-muted">暂无分析记录 —— 检测端抓帧触发豆包分析后会显示在这里</p>
               </div>
             ) : (
               history.map((item, i) => (

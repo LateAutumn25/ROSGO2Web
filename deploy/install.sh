@@ -26,6 +26,11 @@ if [ "$NODE_MAJOR" -lt 20 ]; then
   echo "[错误] Node 版本过低（$NODE_MAJOR），Next.js 16 需要 Node 20+"
   exit 1
 fi
+NODE_MINOR=$(node -p "process.versions.node.split('.')[1]")
+if [ "$NODE_MAJOR" -eq 20 ] && [ "$NODE_MINOR" -lt 12 ]; then
+  echo "[错误] Node 20.$NODE_MINOR 过旧：中枢加载 .env 需要 Node >= 20.12（process.loadEnvFile），请升级后重试"
+  exit 1
+fi
 echo "==> Node v$NODE_MAJOR OK"
 
 if ! command -v python3 >/dev/null 2>&1; then
@@ -49,14 +54,12 @@ fi
 echo "==> 安装 npm 依赖（可用淘宝镜像加速：npm config set registry https://registry.npmmirror.com）"
 if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
 
-# ── 3. Python 虚拟环境（CPU torch + ultralytics + headless opencv）──
+# ── 3. Python 虚拟环境（仅豆包智能体依赖；YOLO 已迁移至 BOX 端）────
 if [ ! -d .venv ]; then
-  echo "==> 创建 Python 虚拟环境（.venv）并安装依赖（torch CPU 版约 200MB，请耐心等待）"
+  echo "==> 创建 Python 虚拟环境（.venv）并安装依赖（仅豆包智能体所需）"
   python3 -m venv .venv
   ./.venv/bin/pip install -U pip -q
-  ./.venv/bin/pip install -q torch --index-url https://download.pytorch.org/whl/cpu
-  # Linux 无 GUI：opencv-python-headless 替代 opencv-python（避免 libGL 依赖）
-  ./.venv/bin/pip install -q "ultralytics>=8.3" "opencv-python-headless>=4.8" "requests>=2.31" "python-dotenv"
+  ./.venv/bin/pip install -q "requests>=2.31" "python-dotenv"
 else
   echo "==> .venv 已存在，跳过 Python 依赖安装"
 fi
@@ -100,8 +103,6 @@ if [ ! -f .env.local ]; then
   sed -i "s|^NEXT_PUBLIC_WS_URL=.*|NEXT_PUBLIC_WS_URL=ws://${IP}:3001|" .env.local
   sed -i "s|^WHEP_BASE=.*|WHEP_BASE=http://${IP}:8889|" .env.local
   sed -i "s|^NEXT_PUBLIC_WHEP_BASE=.*|NEXT_PUBLIC_WHEP_BASE=http://${IP}:8889|" .env.local
-  sed -i "s|^NEXT_PUBLIC_YOLO_MJPEG_URL=.*|NEXT_PUBLIC_YOLO_MJPEG_URL=http://${IP}:8000/yolo/annotated|" .env.local
-  sed -i "s|^NEXT_PUBLIC_YOLO_STATUS_URL=.*|NEXT_PUBLIC_YOLO_STATUS_URL=http://${IP}:8000/yolo/status|" .env.local
   # 随机内部密钥
   SECRET=$(python3 -c "import secrets;print(secrets.token_hex(16))")
   sed -i "s|^INTERNAL_SECRET=.*|INTERNAL_SECRET=${SECRET}|" .env.local
@@ -138,5 +139,5 @@ echo "  看板:     http://${IP:-<服务器IP>}:3000"
 echo "  接口文档: http://${IP:-<服务器IP>}:3000/docs"
 echo "  进程状态: bash deploy/status.sh"
 echo "  日志:     pm2 logs"
-echo "  防火墙:   请放行 3000/3001/8000/8554/8889/8189(UDP)/9997（详见 deploy/baota.md）"
+echo "  防火墙:   请放行 3000/3001/8554/8889/8189(UDP)（详见 deploy/baota.md；8554 需放行给 BOX 端推流）"
 echo "══════════════════════════════════════════"

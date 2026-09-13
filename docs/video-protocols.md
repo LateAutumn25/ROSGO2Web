@@ -11,6 +11,7 @@
 ```
 Go2 机器人 ──RTSP/UDP 组播──► MediaMTX ──RTSP──► RTSP 客户端（VLC / Android ExoPlayer…）
                                  └──WebRTC(WHEP)──► 浏览器 / App（libwebrtc）
+   BOX 检测端 ──RTSP 推流(标注帧)──► MediaMTX robot/annotated ──WHEP──► 报警页左窗口
    浏览器摄像头 ──WebRTC(WHIP)──► MediaMTX（local/test 测试通道）
 ```
 
@@ -41,6 +42,8 @@ paths:
 ```
 
 即：机器人端只需有**任何一个 RTSP 服务器**（Go2 相机、ffmpeg 转推、GStreamer 均可）即可，MediaMTX 作为客户端去拉；无需机器人主动向本项目推送。
+
+另有 **BOX 检测端标注流**通道（报警页专用）：路径 `robot/annotated` 配置为 `source: publisher`（[mediamtx.yml](../mediamtx.yml)），由机器狗上的 **BOX 开发板主动推流**（H.264 无 B 帧，画面已画好标注框与帧时间水印），浏览器报警页经 WHEP 播放。BOX 端完整契约（推流要求、检测元数据、抓帧上传、同步约定）见 [docs/box-detection-protocol.md](box-detection-protocol.md)。
 
 ### 1.2 客户端拉流（MediaMTX → 客户端）
 
@@ -202,6 +205,17 @@ Content-Type: application/sdp
 | `hub_unreachable` | 503 | WS 中枢未启动 |
 | （MediaMTX 调用失败） | 502 | 见响应 `message` |
 
+### 4.3 BOX 检测端数据接口（报警链路）
+
+服务端 YOLO 识别已关闭，由 BOX 端在推流 `robot/annotated` 的同时上报数据（完整契约见 [docs/box-detection-protocol.md](box-detection-protocol.md)）：
+
+| 接口 | 方法 | 用途 |
+|---|---|---|
+| `/api/detection` | POST | 每帧检测元数据：`{timestamp?, width, height, max_conf, boxes:[{cls, label?, conf, x1,y1,x2,y2}]}`（zod 校验，中枢 WS 广播给报警页 HUD；GET 返回最新一条） |
+| `/api/alarm/snapshot` | POST | 置信度超阈值时上传标注帧 JPEG（body 原始 JPEG ≤2MB，Content-Type: image/jpeg），服务器存 `yolo/image/` 供豆包分析 |
+
+两条链路的帧时间戳（`timestamp`）与推流帧上烧录的水印同源，报警页据此把置信度信息与画面一一对应（同步方案见 box-detection-protocol.md §5）。
+
 ---
 
 ## 5. 全链路时序（浏览器/App WHEP 拉流）
@@ -234,6 +248,17 @@ Content-Type: application/sdp
 
 > ⚠️ 跨设备访问时，若看板返回的 `whepUrl` 是 `http://localhost:8889/...`，请把中枢环境变量设为局域网地址：`.env.local` 中 `WHEP_BASE=http://<本机IP>:8889`，并重启。
 
+**获取流信息（推荐 HTTP 轮询，不碰 WS）**：原生客户端每 2~5 秒轮询一次即可，这些 GET 接口无鉴权、无 Origin 校验：
+
+| 接口 | 用途 |
+|---|---|
+| `GET /api/stream` | 流状态 / 模式 / `whepUrl`（第 4.1 节），拿到后按 WHEP 三步拉流或直接 RTSP 播放 |
+| `GET /api/status` | 机器人在线 / 心跳时间 / 服务器时间 |
+| `GET /api/sensors` | 最新传感器快照（遥测显示用） |
+| `GET /api/alarm/latest` | 最新告警（本接口就是为 3 秒轮询设计的） |
+
+需要低延迟实时推送（命令事件等）才用 WS 中枢 `ws://<主机IP>:3001/ws/dashboard`：中枢对 `/ws/dashboard` 有 Origin 校验，原生 WS 客户端（OkHttp 等）不发送 `Origin` 头会收到 **403**，必须手动带上 `Origin: http://<主机IP>:3000` 头（值须在 `WS_ALLOWED_ORIGINS` 白名单内）。
+
 ---
 
 ## 7. 排障速查
@@ -242,6 +267,7 @@ Content-Type: application/sdp
 |---|---|
 | WHEP 返回 404 | 路径不存在或源未就绪（sourceOnDemand 拉流中）；确认上游 RTSP 可被 MediaMTX 访问，稍后重试 |
 | 看板一直「等待视频流」 | 上游 H264 含 B 帧/profile 不符 → 不转码无法桥接；改为 baseline/main 无 B 帧 |
+| 报警页一直「等待检测端推流」 | BOX 端未推流到 `robot/annotated`（先 `ffplay rtsp://主机:8554/robot/annotated` 验证），或编码不符（同上）；画面正常但「检测端离线」则是 `/api/detection` 停更超 3 秒 |
 | 信令成功但无画面 | ICE 不通：放行 `8189/UDP` 防火墙；客户端与主机不在同一网段时需 STUN/TURN（MediaMTX 支持配置 `webrtcICEServers2`） |
 | 修改 RTSP 源不生效/重启失效 | Control API 修改不持久化，改 [mediamtx.yml](../mediamtx.yml) 后重启 MediaMTX。MediaMTX 单独重启后实际配置回落为推流（publisher），此时看板点一次「推流模式」即可幂等恢复同步 |
 | 客户端拿不到流信息 | `GET /api/stream` 503 → WS 中枢未启动；`bun dev` 双进程是否都在跑 |

@@ -31,7 +31,7 @@
 - **② 控制命令**：WebSocket，服务器**主动推**命令给机器狗，机器狗必须回执；连接本身 = 在线状态
 - **③ 视频**：RTSP **推流模式**，机器狗编码后**主动推**到服务器（跨公网场景服务器够不着机器狗内网，只能用推流）
 
-**端口放行前提**（阿里云安全组 + 宝塔安全页两层）：TCP 3000 / 3001 / 8554（+ 看板用 8000/8889、UDP 8189）。
+**端口放行前提**（阿里云安全组 + 宝塔安全页两层）：TCP 3000 / 3001 / 8554（+ 看板用 8889、UDP 8189）。
 
 ---
 
@@ -361,7 +361,7 @@ paths:
     source: publisher
 ```
 
-改完重启：`pm2 restart rosgo2-mtx`。同时 `.env.local` 设 `STREAM_PATH=robot/d435`、`YOLO_RTSP_URL=rtsp://127.0.0.1:8554/robot/d435`（改 `NEXT_PUBLIC_*` 需重新 build + restart web）。
+改完重启：`pm2 restart rosgo2-mtx`。同时 `.env.local` 设 `STREAM_PATH=robot/d435`（改 `NEXT_PUBLIC_*` 需重新 build + restart web）。
 
 ### 3.2 编码要求（硬性）
 
@@ -423,27 +423,27 @@ curl -s http://127.0.0.1:9997/v3/paths/list | python3 -m json.tool | grep -A5 ro
 ### 4.0 服务器一键体检（接收端权威视角，三条通道一屏看完）
 
 ```bash
-# 服务器上执行：全部正常时——receivedAt 持续更新、robotOnline=true、
-# publishers:1、source_connected:true
+# 服务器上执行：全部正常时——receivedAt 持续更新、robotOnline=true、publishers:1
 echo "== ① 传感器最新数据 ==" && curl -s http://127.0.0.1:3000/api/sensors
 echo ""
 echo "== ② 机器人在线状态（WS）==" && curl -s http://127.0.0.1:3000/api/status
 echo ""
 echo "== ③ 视频推流连接 ==" && curl -s http://127.0.0.1:9997/v3/paths/list
 echo ""
-echo "== ③ yolo 是否真的解出帧 ==" && curl -s http://127.0.0.1:8000/yolo/status
+echo "== ④ BOX 检测端最新元数据 ==" && curl -s http://127.0.0.1:3000/api/detection
 ```
 
 ### 4.1 逐项勾选
 
 按顺序逐项打勾：
 
-- [ ] 服务器：`bash deploy/status.sh` 4 进程 online
-- [ ] 安全组/防火墙：TCP 3000、3001、8554（+8000/8889、UDP 8189）已放行
+- [ ] 服务器：`bash deploy/status.sh` 3 进程 online
+- [ ] 安全组/防火墙：TCP 3000、3001、8554（+8889、UDP 8189）已放行
 - [ ] ① 传感器：机器狗跑 reporter → `curl http://47.115.210.5:3000/api/sensors` 能查到最新数据
 - [ ] ② 命令：机器狗跑 ws_client → 看板显示「机器人在线」→ 下发 move 有回执、命令日志完整
-- [ ] ③ 视频：机器狗跑推流管道 → 服务器 `publishers:1` → 看板视频窗口出画面 → yolo 服务 `source_connected:true`
-- [ ] 告警链路：检测触发截图 → `/alarm` 页面右窗 10s 刷新 → 智能体分析有输出
+- [ ] ③ 视频：机器狗跑推流管道 → 服务器 `publishers:1` → 看板视频窗口出画面
+- [ ] ④ 检测端：BOX 推流 `robot/annotated` + `/api/detection` 上报 → 报警页左窗口出标注画面、状态条「检测端在线」（契约见 [docs/box-detection-protocol.md](box-detection-protocol.md)）
+- [ ] 告警链路：检测触发抓帧上传 → `/alarm` 页面右窗 10s 刷新 → 智能体分析有输出
 
 ## 五、常见问题
 

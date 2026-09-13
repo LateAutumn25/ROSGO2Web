@@ -188,6 +188,48 @@ export const robotMsgSchema = z.discriminatedUnion("type", [
 
 export type RobotMsg = z.infer<typeof robotMsgSchema>;
 
+// ─── BOX 端检测元数据（POST /api/detection 请求体）────────────────────
+// BOX 板本地推理后，把标注帧推流（RTSP robot/annotated）的同时上报
+// 每帧的检测结果：时间戳（与推流帧同源同帧）、坐标、置信度。
+
+export const detectionBoxSchema = z
+  .object({
+    cls: z.number().int().min(0).max(9999, { error: "cls 必须是 0-9999 的整数" }),
+    label: z.string().min(1).max(64, { error: "label 最长 64 字符" }).optional(),
+    conf: z.number().min(0).max(1, { error: "conf 必须在 0-1 之间" }),
+    x1: z.number().min(0, { error: "x1 不能为负" }),
+    y1: z.number().min(0, { error: "y1 不能为负" }),
+    x2: z.number().min(0, { error: "x2 不能为负" }),
+    y2: z.number().min(0, { error: "y2 不能为负" }),
+  })
+  .refine((b) => b.x1 < b.x2 && b.y1 < b.y2, {
+    error: "坐标必须满足 x1<x2 且 y1<y2",
+  });
+
+export const detectionSchema = z
+  .object({
+    // BOX 时钟 ms（该帧被推理/标注的时刻），与推流帧上烧录的水印同源；
+    // 缺省时由服务器补打 receivedAt（此时无法计算传输延迟）
+    timestamp: z.number().min(0, { error: "timestamp 不能为负" }).optional(),
+    width: z.number().int().min(1).max(16384, { error: "width 必须是 1-16384 的整数" }),
+    height: z.number().int().min(1).max(16384, { error: "height 必须是 1-16384 的整数" }),
+    max_conf: z.number().min(0).max(1, { error: "max_conf 必须在 0-1 之间" }),
+    boxes: z.array(detectionBoxSchema).max(100, { error: "检测框最多 100 个" }),
+  })
+  .superRefine((d, ctx) => {
+    d.boxes.forEach((b, i) => {
+      if (b.x2 > d.width || b.y2 > d.height) {
+        ctx.addIssue({
+          path: ["boxes", i],
+          code: "custom",
+          message: "检测框坐标超出分辨率范围",
+        });
+      }
+    });
+  });
+
+export type DetectionData = z.infer<typeof detectionSchema>;
+
 // ─── 告警分析结果（doubaominiv2 产出，报警页 / 智能体页展示）────────
 
 /** 警报等级：绿 < 黄 < 红 < 紫（低 → 高） */

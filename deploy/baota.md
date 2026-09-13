@@ -1,7 +1,7 @@
 # ROSGO2Web 宝塔面板 Linux 一键部署教程
 
 > 适用于：Ubuntu 20.04+ / Debian 11+ / CentOS 7.9+（推荐 Ubuntu 22.04），已安装宝塔面板。
-> 部署后共 4 个进程：**rosgo2-web**（看板 :3000 + WS :3001）、**rosgo2-yolo**（YOLO 识别 :8000）、**rosgo2-doubao**（豆包智能体）、**rosgo2-mtx**（MediaMTX 视频桥 :8554/:8889/:9997）。
+> 部署后共 3 个进程：**rosgo2-web**（看板 :3000 + WS :3001）、**rosgo2-doubao**（豆包智能体）、**rosgo2-mtx**（MediaMTX 视频桥 :8554/:8889/:9997）。YOLO 识别已迁移至机器狗上的 BOX 开发板（标注流推流到 `robot/annotated` + `/api/detection` 元数据，见 [docs/box-detection-protocol.md](../docs/box-detection-protocol.md)）。
 
 ---
 
@@ -9,8 +9,8 @@
 
 | 项目 | 最低 | 建议 |
 |---|---|---|
-| CPU / 内存 | 2 核 2G（仅看板 + 转流） | 2 核 4G（开 YOLO CPU 推理） |
-| 磁盘 | 2G 空闲 | 5G+（torch CPU 版约 800M 安装占用） |
+| CPU / 内存 | 2 核 2G（看板 + 转流 + 豆包智能体） | 2 核 2G |
+| 磁盘 | 2G 空闲 | 3G+ |
 | 系统 | Ubuntu 20.04+ | Ubuntu 22.04 |
 
 ---
@@ -74,8 +74,7 @@ SERVER_IP=192.168.1.100 DOUBAO_API_KEY=ark-你的key bash deploy/install.sh
 |---|---|---|---|
 | 3000 | TCP | 看板 Web | ✅ |
 | 3001 | TCP | WebSocket 实时数据 | ✅ |
-| 8000 | TCP | YOLO 识别画面 MJPEG | ✅ |
-| 8554 | TCP | RTSP 视频流 | ✅ |
+| 8554 | TCP | RTSP 视频流（含 BOX 端标注流推流入口） | ✅ |
 | 8889 | TCP | WebRTC 信令（WHIP/WHEP） | ✅ |
 | 8189 | UDP | WebRTC ICE 媒体 | ✅ |
 | 9997 | TCP | MediaMTX 控制 API | ⚠️ 仅本机用可不放行 |
@@ -86,8 +85,8 @@ SERVER_IP=192.168.1.100 DOUBAO_API_KEY=ark-你的key bash deploy/install.sh
 
 1. 浏览器打开 `http://服务器IP:3000` —— 看板正常加载、WS 状态「已连接」
 2. 打开 `http://服务器IP:3000/docs` —— 接口文档（含视频协议速览）
-3. 宝塔 **PM2 管理器** 应看到 4 个进程全部 `online`
-4. 看板「告警抓帧」窗口 10s 刷新一次即为 yolo 服务在线；智能体能正常对话即为 doubao 服务在线
+3. 宝塔 **PM2 管理器** 应看到 3 个进程全部 `online`
+4. BOX 端推流 + `/api/detection` 上报后，报警页左窗口出标注画面、状态条「检测端在线」；智能体能正常对话即为 doubao 服务在线
 
 ```bash
 bash deploy/status.sh     # 进程状态
@@ -178,13 +177,12 @@ gst-launch-1.0 realsensesrc camera-serial-number=0 serial-number=0 \
   ! h264parse ! rtspclientsink location=rtsp://服务器IP:8554/robot/d435
 ```
 
-**③ 让看板与 yolo 使用新路径**，改 `.env.local` 后重新构建：
+**③ 让看板使用新路径**，改 `.env.local` 后重新构建：
 
 ```bash
 sed -i 's|^STREAM_PATH=.*|STREAM_PATH=robot/d435|' .env.local
-sed -i 's|^YOLO_RTSP_URL=.*|YOLO_RTSP_URL=rtsp://127.0.0.1:8554/robot/d435|' .env.local
 npm run build
-pm2 restart rosgo2-web rosgo2-yolo rosgo2-mtx
+pm2 restart rosgo2-web rosgo2-mtx
 ```
 
 > 仍用 Go2 自带相机拉流模式的，只需把 `.env.local` 的 `RTSP_SOURCE_URL` 与 `mediamtx.yml` 中 `robot/cam` 的 source 改成机器人实际地址。
@@ -196,12 +194,11 @@ pm2 restart rosgo2-web rosgo2-yolo rosgo2-mtx
 | 现象 | 处理 |
 |---|---|
 | `npm ci` 很慢 | `npm config set registry https://registry.npmmirror.com` 后重跑 install.sh |
-| torch 下载慢/失败 | 安装脚本用官方 CPU 源；可先手动 `./.venv/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu` 再重跑 |
+| 检测端推流无画面 | BOX 端须推流到 `rtsp://服务器IP:8554/robot/annotated`（H.264 无 B 帧）并上报 `/api/detection`，见 docs/box-detection-protocol.md |
 | build 报内存不足（OOM） | `NODE_OPTIONS=--max-old-space-size=2048 npm run build` |
 | MediaMTX 下载失败 | `MEDIAMTX_VERSION=v1.11.3 bash deploy/install.sh` 固定版本，或手动下载放到项目根并 `chmod +x mediamtx` |
 | pm2 报找不到 npm | 宝塔 Node.js 版本管理器切回 20.x 再 `pm2 update`；或把 `deploy/ecosystem.config.cjs` 里 `script: "npm"` 改为 npm 绝对路径（`which npm`） |
-| 改配置后不生效 | 改了 `NEXT_PUBLIC_*` 必须重新 build + restart web；Python 服务每次重启都会重读 `.env.local`，直接 `pm2 restart rosgo2-yolo rosgo2-doubao` |
-| YOLO 起不来 | 确认 `modal/best.pt`（或 best.onnx）已上传；`pm2 logs rosgo2-yolo` 看报错 |
+| 改配置后不生效 | 改了 `NEXT_PUBLIC_*` 必须重新 build + restart web；Python 服务每次重启都会重读 `.env.local`，直接 `pm2 restart rosgo2-doubao` |
 | 看板视频黑屏 | `pm2 logs rosgo2-mtx` 确认 MediaMTX 在线；`curl http://127.0.0.1:9997/v3/paths/list` 看 publishers/readers 数（推流模式 publishers≥1 才有画面） |
 | 本地摄像头按钮不可用 | 浏览器安全上下文限制：必须 `https://` 域名或 `http://127.0.0.1` 本机访问（见第八节） |
 | 智能体提示未配置 key | `.env.local` 里补 `DOUBAO_API_KEY=ark-xxx` 并 `MOCK_DOUBAO=0`，然后 `pm2 restart rosgo2-doubao` |

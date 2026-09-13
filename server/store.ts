@@ -6,6 +6,8 @@ import { EventEmitter } from "node:events";
 import type { WebSocket } from "ws";
 import type {
   CommandEvent,
+  DetectionData,
+  DetectionRecord,
   LogEntry,
   SensorData,
   SensorRecord,
@@ -17,14 +19,17 @@ const COMMAND_HISTORY_MAX = 200;
 const LOG_HISTORY_MAX = 200;
 /** 传感器广播限流：最多 10Hz，且总是广播最新值 */
 const SNAPSHOT_THROTTLE_MS = 100;
+/** 检测广播限流：同上（与传感器节流各自独立） */
+const DETECTION_THROTTLE_MS = 100;
 
-/** 中枢事件总线：snapshot / commandEvent / log / stream */
+/** 中枢事件总线：snapshot / detection / commandEvent / log / stream */
 export const hubEvents = new EventEmitter();
 hubEvents.setMaxListeners(0);
 
 export const state = {
   sensor: null as SensorRecord | null,
   sensorHistory: [] as SensorRecord[],
+  detection: null as DetectionRecord | null,
   commands: new Map<string, CommandEvent>(),
   commandOrder: [] as string[], // 新的在前
   robot: {
@@ -40,6 +45,7 @@ export const state = {
 };
 
 let snapshotTimer: NodeJS.Timeout | null = null;
+let detectionTimer: NodeJS.Timeout | null = null;
 
 export function recordSensor(data: SensorData, receivedAt: number) {
   const record: SensorRecord = { data, receivedAt };
@@ -53,6 +59,17 @@ export function recordSensor(data: SensorData, receivedAt: number) {
       snapshotTimer = null;
       if (state.sensor) hubEvents.emit("snapshot", state.sensor);
     }, SNAPSHOT_THROTTLE_MS);
+  }
+}
+
+export function recordDetection(data: DetectionData, receivedAt: number) {
+  const record: DetectionRecord = { data, receivedAt };
+  state.detection = record; // 总是存最新
+  if (!detectionTimer) {
+    detectionTimer = setTimeout(() => {
+      detectionTimer = null;
+      if (state.detection) hubEvents.emit("detection", state.detection);
+    }, DETECTION_THROTTLE_MS);
   }
 }
 
@@ -94,5 +111,9 @@ export function clearSnapshotTimer() {
   if (snapshotTimer) {
     clearTimeout(snapshotTimer);
     snapshotTimer = null;
+  }
+  if (detectionTimer) {
+    clearTimeout(detectionTimer);
+    detectionTimer = null;
   }
 }

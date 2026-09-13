@@ -1,18 +1,21 @@
 # -*- coding: utf-8 -*-
 """
-YOLOv8 识别服务（yolo/）：
-  1. 拉取视频流（默认经 MediaMTX 的 robot/cam，与 index 视频同源）
-  2. ultralytics best.pt 推理并绘制标注框
-  3. GET /yolo/annotated —— MJPEG 输出带标注的视频画面（报警页左窗口 <img> 直连）
-  4. 置信度持续 > 阈值时每隔 N 秒截图一张，存入 yolo/image/
-     （时间命名 + latest.jpg 原子写，供 doubaominiv2 智能体轮询消费）
-  5. GET /yolo/status —— 服务状态 JSON（前端断流检测用）
-
-线程模型：主线程唯一生产者（拉流→推理→编码→截图）；ThreadingHTTPServer
-每连接一线程只做字节搬运，永不编码，慢客户端只阻塞自己的 socket。
-
-启动：python yolo/yolo_service.py（或 npm run yolo）
+已废弃：服务端 YOLO 识别已关闭（推理迁移至机器狗上的 BOX 开发板），
+本文件仅作为 BOX 端实现的参考模板保留，npm scripts / pm2 不再启动本服务。
+BOX 端契约见 docs/box-detection-protocol.md，要点：
+  1. 拉流 + ultralytics 推理 + 绘制标注框（本文件 推理→标注 部分可直接参考）
+  2. 把标注帧编码 H.264 后 RTSP 推流到 服务器:8554/robot/annotated
+  3. 每帧 POST /api/detection 上报时间戳/坐标/置信度（与推流帧同源同帧）
+  4. 置信度持续 > 阈值时 POST /api/alarm/snapshot 上传标注帧 JPEG（原截图逻辑）
 """
+import json
+import os
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import cv2
 import json
 import os
 import threading

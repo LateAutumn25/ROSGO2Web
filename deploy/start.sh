@@ -12,5 +12,5 @@ pm2 start deploy/ecosystem.config.cjs
 pm2 save
 
 echo ""
-echo "==> 已启动：rosgo2-web / rosgo2-yolo / rosgo2-doubao / rosgo2-mtx"
+echo "==> 已启动：rosgo2-web / rosgo2-doubao / rosgo2-mtx（YOLO 已迁移至 BOX 端）"
 echo "    查看状态：bash deploy/status.sh    查看日志：pm2 logs"

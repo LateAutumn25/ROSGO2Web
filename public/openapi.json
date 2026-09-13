@@ -6,25 +6,53 @@
     "description": "宇树 Go2 / Go2 Air 机器狗 Web 控制看板 REST API。\n\n**三大接口**：传感器上报（机器人 → 服务器）、控制命令（客户端 → 服务器 → 机器人）、状态/视频流查询。\n\n**多端对接（同一套接口）**：机器狗侧用 HTTP 上报传感器、经 WebSocket 订阅命令；**Web 看板与移动端 App** 用 REST 提交控制命令、经 WebSocket 接收遥测推送（电池 / IMU xyz / 时间戳等）。\n\n**控制命令的推送通道**：浏览器 / 移动端 App 提交的命令经服务器通过 **WebSocket**（`/ws/robot`，机器狗订阅）下发，本规范只覆盖 HTTP 接口；WebSocket 协议（hello / heartbeat / ack 状态机）见 README「机器人端对接文档」，也可参考 `x-websocket-endpoints` 扩展字段。\n\n**视频协议**：视频桥接由外部 MediaMTX 完成，本服务只管理它（`GET /api/stream` 查地址、`POST /api/stream/source` 改源）。RTSP 拉流 / WebRTC（WHEP/WHIP）信令 / MediaMTX Control API 的完整细节见 **`x-video-protocols`** 扩展字段。\n\n**错误响应统一格式**：`{ \"error\": \"错误码\", \"message\": \"中文说明\", \"details\": [\"字段级中文错误\"] }`（details 仅校验失败时出现）。\n\n**坐标系（宇树车体系）**：vx 前进为正、vy 左移为正、wz 逆时针为正（rad/s）；`move.duration = 0` 表示持续执行，直到收到下一条 move / stop / estop。"
   },
   "servers": [
-    { "url": "http://localhost:3000", "description": "本机开发环境" },
+    {
+      "url": "http://localhost:3000",
+      "description": "本机开发环境"
+    },
     {
       "url": "http://{lanIP}:3000",
       "description": "局域网访问（替换为服务器 IP）",
-      "variables": { "lanIP": { "default": "192.168.1.10", "description": "运行 ROSGO2Web 的服务器局域网 IP" } }
+      "variables": {
+        "lanIP": {
+          "default": "192.168.1.10",
+          "description": "运行 ROSGO2Web 的服务器局域网 IP"
+        }
+      }
     }
   ],
   "tags": [
-    { "name": "sensors", "description": "传感器数据上报（机器狗 → 服务器，建议 5–10Hz）与查询" },
-    { "name": "control", "description": "控制命令提交（浏览器 → 服务器 → 机器狗 WS 订阅）与历史查询" },
-    { "name": "status", "description": "系统状态（机器人在线 / 心跳 / 传感器计数）" },
-    { "name": "stream", "description": "视频流信息与 RTSP 信号源管理（MediaMTX）。RTSP / WHEP / WHIP 信令细节见 x-video-protocols" },
-    { "name": "alarm", "description": "YOLOv8 告警：抓帧截图与豆包多模态分析结果（数据由 yolo / doubaominiv2 两个 Python 服务产出）" },
-    { "name": "agent", "description": "智能体窗口：豆包 miniv2 多模态聊天（服务端代调，API key 不出浏览器）" }
+    {
+      "name": "sensors",
+      "description": "传感器数据上报（机器狗 → 服务器，建议 5–10Hz）与查询"
+    },
+    {
+      "name": "control",
+      "description": "控制命令提交（浏览器 → 服务器 → 机器狗 WS 订阅）与历史查询"
+    },
+    {
+      "name": "status",
+      "description": "系统状态（机器人在线 / 心跳 / 传感器计数）"
+    },
+    {
+      "name": "stream",
+      "description": "视频流信息与 RTSP 信号源管理（MediaMTX）。RTSP / WHEP / WHIP 信令细节见 x-video-protocols"
+    },
+    {
+      "name": "alarm",
+      "description": "检测端v8 告警：抓帧截图与豆包多模态分析结果（数据由 检测端 / doubaominiv2 两个 Python 服务产出）"
+    },
+    {
+      "name": "agent",
+      "description": "智能体窗口：豆包 miniv2 多模态聊天（服务端代调，API key 不出浏览器）"
+    }
   ],
   "paths": {
     "/api/sensors": {
       "post": {
-        "tags": ["sensors"],
+        "tags": [
+          "sensors"
+        ],
         "operationId": "uploadSensors",
         "summary": "上报传感器数据",
         "description": "机器狗定时上传传感器快照（建议 5–10Hz），服务器校验后实时广播给看板。字段范围校验失败返回 400，details 为中文错误列表。",
@@ -32,23 +60,52 @@
           "required": true,
           "content": {
             "application/json": {
-              "schema": { "$ref": "#/components/schemas/SensorData" },
+              "schema": {
+                "$ref": "#/components/schemas/SensorData"
+              },
               "examples": {
                 "完整样例": {
                   "value": {
                     "timestamp": 1757000000000,
-                    "battery": { "percentage": 86.4, "voltage": 29.3, "current": -2.1, "temperature": 37.5, "status": "discharging" },
+                    "battery": {
+                      "percentage": 86.4,
+                      "voltage": 29.3,
+                      "current": -2.1,
+                      "temperature": 37.5,
+                      "status": "discharging"
+                    },
                     "imu": {
                       "roll": 1.2,
                       "pitch": -0.3,
                       "yaw": 45.0,
-                      "accel": { "x": 0.1, "y": 0.2, "z": 9.8 },
-                      "gyro": { "x": 0.01, "y": -0.02, "z": 0.05 }
+                      "accel": {
+                        "x": 0.1,
+                        "y": 0.2,
+                        "z": 9.8
+                      },
+                      "gyro": {
+                        "x": 0.01,
+                        "y": -0.02,
+                        "z": 0.05
+                      }
                     },
-                    "velocity": { "linear": 0.8, "angular": 0.1 },
-                    "position": { "x": 1.5, "y": -0.2, "z": 0.35 },
+                    "velocity": {
+                      "linear": 0.8,
+                      "angular": 0.1
+                    },
+                    "position": {
+                      "x": 1.5,
+                      "y": -0.2,
+                      "z": 0.35
+                    },
                     "motors": [
-                      { "id": "FR_0", "name": "右前髋", "torque": 3.2, "temperature": 41.2, "fault": false }
+                      {
+                        "id": "FR_0",
+                        "name": "右前髋",
+                        "torque": 3.2,
+                        "temperature": 41.2,
+                        "fault": false
+                      }
                     ],
                     "state": "walking"
                   }
@@ -62,7 +119,9 @@
             "description": "接收成功",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/SensorUploadResponse" }
+                "schema": {
+                  "$ref": "#/components/schemas/SensorUploadResponse"
+                }
               }
             }
           },
@@ -70,16 +129,23 @@
             "description": "JSON 非法或字段校验失败（details 为中文错误列表）",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ApiError" },
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
                 "examples": {
                   "校验失败": {
                     "value": {
                       "error": "invalid_sensor_data",
-                      "details": ["battery.percentage: 电量百分比必须在 0-100 之间"]
+                      "details": [
+                        "battery.percentage: 电量百分比必须在 0-100 之间"
+                      ]
                     }
                   },
                   "JSON 非法": {
-                    "value": { "error": "bad_json", "message": "请求体必须是合法 JSON" }
+                    "value": {
+                      "error": "bad_json",
+                      "message": "请求体必须是合法 JSON"
+                    }
                   }
                 }
               }
@@ -89,15 +155,22 @@
             "description": "WS 中枢不可用",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ApiError" },
-                "example": { "error": "hub_unreachable", "message": "中枢服务不可用，请确认 ws 中枢已启动" }
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "error": "hub_unreachable",
+                  "message": "中枢服务不可用，请确认 ws 中枢已启动"
+                }
               }
             }
           }
         }
       },
       "get": {
-        "tags": ["sensors"],
+        "tags": [
+          "sensors"
+        ],
         "operationId": "getLatestSensors",
         "summary": "查询最新传感器快照",
         "description": "返回服务器收到的最后一条传感器数据；从未上报过时 data / receivedAt 为 null。",
@@ -106,7 +179,9 @@
             "description": "最新传感器快照",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/SensorSnapshotResponse" }
+                "schema": {
+                  "$ref": "#/components/schemas/SensorSnapshotResponse"
+                }
               }
             }
           },
@@ -114,8 +189,13 @@
             "description": "WS 中枢不可用",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ApiError" },
-                "example": { "error": "hub_unreachable", "message": "中枢服务不可用，请确认 ws 中枢已启动" }
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "error": "hub_unreachable",
+                  "message": "中枢服务不可用，请确认 ws 中枢已启动"
+                }
               }
             }
           }
@@ -124,7 +204,9 @@
     },
     "/api/control": {
       "post": {
-        "tags": ["control"],
+        "tags": [
+          "control"
+        ],
         "operationId": "sendControlCommand",
         "summary": "提交控制命令",
         "description": "浏览器（或任何 HTTP 客户端）提交控制命令，服务器生成 commandId 并通过 WebSocket 推送给机器狗。机器人离线时返回 409（命令记录为 dropped）。命令生命周期见 CommandEvent。",
@@ -132,17 +214,46 @@
           "required": true,
           "content": {
             "application/json": {
-              "schema": { "$ref": "#/components/schemas/ControlCommand" },
+              "schema": {
+                "$ref": "#/components/schemas/ControlCommand"
+              },
               "examples": {
                 "持续前进（duration=0）": {
-                  "value": { "type": "move", "params": { "vx": 0.5, "vy": 0, "wz": 0, "duration": 0 } }
+                  "value": {
+                    "type": "move",
+                    "params": {
+                      "vx": 0.5,
+                      "vy": 0,
+                      "wz": 0,
+                      "duration": 0
+                    }
+                  }
                 },
                 "定时移动 2 秒": {
-                  "value": { "type": "move", "params": { "vx": 0, "vy": 0, "wz": 0.4, "duration": 2 } }
+                  "value": {
+                    "type": "move",
+                    "params": {
+                      "vx": 0,
+                      "vy": 0,
+                      "wz": 0.4,
+                      "duration": 2
+                    }
+                  }
                 },
-                "急停": { "value": { "type": "estop", "params": {} } },
+                "急停": {
+                  "value": {
+                    "type": "estop",
+                    "params": {}
+                  }
+                },
                 "步态切换": {
-                  "value": { "type": "mode", "params": { "mode": "trot", "speedLevel": 2 } }
+                  "value": {
+                    "type": "mode",
+                    "params": {
+                      "mode": "trot",
+                      "speedLevel": 2
+                    }
+                  }
                 }
               }
             }
@@ -153,7 +264,9 @@
             "description": "已入队并推送给机器人",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ControlResponse" }
+                "schema": {
+                  "$ref": "#/components/schemas/ControlResponse"
+                }
               }
             }
           },
@@ -161,12 +274,16 @@
             "description": "JSON 非法或命令校验失败",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ApiError" },
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
                 "examples": {
                   "校验失败": {
                     "value": {
                       "error": "invalid_command",
-                      "details": ["params.vx: vx 必须在 ±5 m/s 之间"]
+                      "details": [
+                        "params.vx: vx 必须在 ±5 m/s 之间"
+                      ]
                     }
                   }
                 }
@@ -177,7 +294,9 @@
             "description": "机器人离线，命令未发送（已记录为 dropped）",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ControlOfflineResponse" },
+                "schema": {
+                  "$ref": "#/components/schemas/ControlOfflineResponse"
+                },
                 "example": {
                   "error": "robot_offline",
                   "commandId": "3f9a2c12-...",
@@ -191,15 +310,22 @@
             "description": "WS 中枢不可用",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ApiError" },
-                "example": { "error": "hub_unreachable", "message": "中枢服务不可用，请确认 ws 中枢已启动" }
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "error": "hub_unreachable",
+                  "message": "中枢服务不可用，请确认 ws 中枢已启动"
+                }
               }
             }
           }
         }
       },
       "get": {
-        "tags": ["control"],
+        "tags": [
+          "control"
+        ],
         "operationId": "getCommandHistory",
         "summary": "查询命令历史",
         "description": "命令生命周期记录，按时间从新到旧排列（每个 commandId 保留最新状态）。",
@@ -210,11 +336,15 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["commands"],
+                  "required": [
+                    "commands"
+                  ],
                   "properties": {
                     "commands": {
                       "type": "array",
-                      "items": { "$ref": "#/components/schemas/CommandEvent" }
+                      "items": {
+                        "$ref": "#/components/schemas/CommandEvent"
+                      }
                     }
                   }
                 },
@@ -224,7 +354,15 @@
                       "commandId": "137f9af4-d0fe-4fdd-801f-06b2e5b0cac8",
                       "timestamp": 1757000000000,
                       "sentAt": 1757000000012,
-                      "command": { "type": "move", "params": { "vx": 0.5, "vy": 0, "wz": 0.2, "duration": 0 } },
+                      "command": {
+                        "type": "move",
+                        "params": {
+                          "vx": 0.5,
+                          "vy": 0,
+                          "wz": 0.2,
+                          "duration": 0
+                        }
+                      },
                       "status": "completed"
                     }
                   ]
@@ -236,8 +374,13 @@
             "description": "WS 中枢不可用",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ApiError" },
-                "example": { "error": "hub_unreachable", "message": "中枢服务不可用，请确认 ws 中枢已启动" }
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "error": "hub_unreachable",
+                  "message": "中枢服务不可用，请确认 ws 中枢已启动"
+                }
               }
             }
           }
@@ -246,7 +389,9 @@
     },
     "/api/status": {
       "get": {
-        "tags": ["status"],
+        "tags": [
+          "status"
+        ],
         "operationId": "getStatus",
         "summary": "查询系统状态",
         "description": "机器人在线状态、心跳/传感器时间戳、流配置、累计计数。",
@@ -255,7 +400,9 @@
             "description": "系统状态",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/StatusResponse" },
+                "schema": {
+                  "$ref": "#/components/schemas/StatusResponse"
+                },
                 "example": {
                   "robotOnline": true,
                   "robotId": "GO2-A7F3",
@@ -281,8 +428,13 @@
             "description": "WS 中枢不可用",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ApiError" },
-                "example": { "error": "hub_unreachable", "message": "中枢服务不可用，请确认 ws 中枢已启动" }
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "error": "hub_unreachable",
+                  "message": "中枢服务不可用，请确认 ws 中枢已启动"
+                }
               }
             }
           }
@@ -291,7 +443,9 @@
     },
     "/api/stream": {
       "get": {
-        "tags": ["stream"],
+        "tags": [
+          "stream"
+        ],
         "operationId": "getStreamInfo",
         "summary": "查询视频流信息",
         "description": "当前 MediaMTX 路径、RTSP 源、运行状态以及浏览器 WHEP / WHIP 地址。\n\n**客户端拉流**：拿到 `whepUrl` 后按 WHEP 协议三步走（`POST` offer → 201 answer + Location + ETag → `PATCH` trickle ICE 候选者 → `DELETE` 结束）；RTSP 直拉客户端拼接 `rtsp://<主机IP>:8554/<path>`。完整协议与 Android 对接要点见 `x-video-protocols`。",
@@ -300,7 +454,9 @@
             "description": "视频流信息",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/StreamInfo" },
+                "schema": {
+                  "$ref": "#/components/schemas/StreamInfo"
+                },
                 "example": {
                   "path": "robot/cam",
                   "mode": "pull",
@@ -317,8 +473,13 @@
             "description": "WS 中枢不可用",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ApiError" },
-                "example": { "error": "hub_unreachable", "message": "中枢服务不可用，请确认 ws 中枢已启动" }
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "error": "hub_unreachable",
+                  "message": "中枢服务不可用，请确认 ws 中枢已启动"
+                }
               }
             }
           }
@@ -327,7 +488,9 @@
     },
     "/api/stream/source": {
       "post": {
-        "tags": ["stream"],
+        "tags": [
+          "stream"
+        ],
         "operationId": "updateStreamSource",
         "summary": "切换推流/拉流模式",
         "description": "切换视频路径的信号源模式（经中枢调用 MediaMTX Control API，路径存在则 `PATCH`、不存在则 `POST` 创建）。\n\n- `mode: \"pull\"` + `sourceUrl`：服务器按需从上游 RTSP 拉流\n- `mode: \"publish\"`：恢复 `source: publisher`（与 mediamtx.yml 一致），等机器人推流\n- 旧调用只传 `sourceUrl` 等价于 `mode: \"pull\"`（兼容）\n\n切换后视频会短暂断开并自动重连。注意：Control API 修改不持久化到 mediamtx.yml，MediaMTX 重启后以配置文件为准。",
@@ -335,15 +498,22 @@
           "required": true,
           "content": {
             "application/json": {
-              "schema": { "$ref": "#/components/schemas/StreamSourceRequest" },
+              "schema": {
+                "$ref": "#/components/schemas/StreamSourceRequest"
+              },
               "examples": {
                 "pull": {
                   "summary": "切拉流",
-                  "value": { "mode": "pull", "sourceUrl": "rtsp://192.168.123.161:8554/cam" }
+                  "value": {
+                    "mode": "pull",
+                    "sourceUrl": "rtsp://192.168.123.161:8554/cam"
+                  }
                 },
                 "publish": {
                   "summary": "切回推流",
-                  "value": { "mode": "publish" }
+                  "value": {
+                    "mode": "publish"
+                  }
                 }
               }
             }
@@ -354,7 +524,9 @@
             "description": "模式已切换",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/StreamSourceResponse" },
+                "schema": {
+                  "$ref": "#/components/schemas/StreamSourceResponse"
+                },
                 "example": {
                   "path": "robot/cam",
                   "mode": "pull",
@@ -372,13 +544,21 @@
             "description": "参数非法（mode 不是 publish/pull，或拉流时 sourceUrl 非 rtsp:// 或超长）",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ApiError" },
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
                 "examples": {
                   "invalid_mode": {
-                    "value": { "error": "invalid_mode", "message": "mode 必须是 publish 或 pull" }
+                    "value": {
+                      "error": "invalid_mode",
+                      "message": "mode 必须是 publish 或 pull"
+                    }
                   },
                   "invalid_source": {
-                    "value": { "error": "invalid_source", "message": "必须是 rtsp:// 开头的地址（长度不超过 500）" }
+                    "value": {
+                      "error": "invalid_source",
+                      "message": "必须是 rtsp:// 开头的地址（长度不超过 500）"
+                    }
                   }
                 }
               }
@@ -388,7 +568,9 @@
             "description": "MediaMTX 控制 API 不可用（未启动或地址错误）",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ApiError" },
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
                 "example": {
                   "error": "mediamtx_unreachable",
                   "message": "MediaMTX 控制 API 不可用（http://127.0.0.1:9997），请确认 MediaMTX 已启动"
@@ -400,8 +582,13 @@
             "description": "WS 中枢不可用",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ApiError" },
-                "example": { "error": "hub_unreachable", "message": "中枢服务不可用，请确认 ws 中枢已启动" }
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "error": "hub_unreachable",
+                  "message": "中枢服务不可用，请确认 ws 中枢已启动"
+                }
               }
             }
           }
@@ -410,16 +597,20 @@
     },
     "/api/alarm/latest": {
       "get": {
-        "tags": ["alarm"],
+        "tags": [
+          "alarm"
+        ],
         "operationId": "getLatestAlarm",
         "summary": "查询最新告警分析结果",
-        "description": "返回豆包智能体对最近一张 yolo 截图的告警分析（doubaominiv2/results/latest.json）。无数据返回 404。报警页每 3 秒轮询此接口。",
+        "description": "返回豆包智能体对最近一张 检测截图的告警分析（doubaominiv2/results/latest.json）。无数据返回 404。报警页每 3 秒轮询此接口。",
         "responses": {
           "200": {
             "description": "最新告警分析结果",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/AlarmResult" },
+                "schema": {
+                  "$ref": "#/components/schemas/AlarmResult"
+                },
                 "example": {
                   "image": "20260906_143022.jpg",
                   "alert_level": "红",
@@ -432,11 +623,16 @@
             }
           },
           "404": {
-            "description": "尚未产出告警数据（yolo / doubao 服务未启动或暂无截图）",
+            "description": "尚未产出告警数据（检测端 / doubao 服务未启动或暂无截图）",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ApiError" },
-                "example": { "error": "alarm_unavailable", "message": "YOLO 识别服务尚未产出告警数据，请确认 yolo / doubao 服务已启动" }
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "error": "alarm_unavailable",
+                  "message": "检测端尚未触发告警抓帧，请确认 BOX 检测端推流上报与 doubao 服务已启动"
+                }
               }
             }
           }
@@ -445,30 +641,47 @@
     },
     "/api/alarm/image": {
       "get": {
-        "tags": ["alarm"],
+        "tags": [
+          "alarm"
+        ],
         "operationId": "getAlarmImage",
-        "summary": "获取 yolo 抓帧截图",
-        "description": "返回 yolo 服务抓取的视频帧图片（yolo/image/）。默认返回 latest.jpg；也可用 ?name=20260906_143022.jpg 取历史截图（时间命名）。文件名白名单校验防路径穿越。",
+        "summary": "获取检测端抓帧截图",
+        "description": "返回检测端（BOX）抓取上传的视频帧图片（yolo/image/），默认返回 latest.jpg；也可 ?name=20260906_143022.jpg 取历史图片（时间命名，文件名白名单校验防路径穿越）。",
         "parameters": [
           {
             "name": "name",
             "in": "query",
             "required": false,
             "description": "图片文件名（默认 latest；历史截图用 yyyyMMdd_HHmmss 时间命名）",
-            "schema": { "type": "string", "default": "latest" }
+            "schema": {
+              "type": "string",
+              "default": "latest"
+            }
           }
         ],
         "responses": {
           "200": {
             "description": "JPEG 图片字节流（Cache-Control: no-store）",
-            "content": { "image/jpeg": { "schema": { "type": "string", "format": "binary" } } }
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
           },
           "400": {
             "description": "图片名格式非法",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ApiError" },
-                "example": { "error": "invalid_image_name", "message": "图片名格式非法（仅支持 latest 或 yyyyMMdd_HHmmss 时间命名）" }
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "error": "invalid_image_name",
+                  "message": "图片名格式非法（仅支持 latest 或 yyyyMMdd_HHmmss 时间命名）"
+                }
               }
             }
           },
@@ -476,8 +689,13 @@
             "description": "暂无告警截图",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ApiError" },
-                "example": { "error": "image_not_found", "message": "暂无告警截图（置信度超过阈值后由 YOLO 服务自动抓取）" }
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "error": "image_not_found",
+                  "message": "暂无告警截图（置信度超过阈值后由检测端自动抓帧上传）"
+                }
               }
             }
           }
@@ -486,7 +704,9 @@
     },
     "/api/alarm/history": {
       "get": {
-        "tags": ["alarm"],
+        "tags": [
+          "alarm"
+        ],
         "operationId": "getAlarmHistory",
         "summary": "查询告警分析历史",
         "description": "返回豆包智能体的历史分析记录（新 → 旧，doubao 服务封顶 50 条）。智能体窗口右侧列表轮询此接口。",
@@ -495,8 +715,12 @@
             "description": "分析历史（无记录时 items 为空数组）",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/AlarmHistoryResponse" },
-                "example": { "items": [] }
+                "schema": {
+                  "$ref": "#/components/schemas/AlarmHistoryResponse"
+                },
+                "example": {
+                  "items": []
+                }
               }
             }
           }
@@ -505,7 +729,9 @@
     },
     "/api/agent/chat": {
       "post": {
-        "tags": ["agent"],
+        "tags": [
+          "agent"
+        ],
         "operationId": "agentChat",
         "summary": "智能体聊天（豆包 miniv2 多模态）",
         "description": "服务端代调火山方舟豆包 responses API（DOUBAO_API_KEY 仅存服务端，绝不进入浏览器）。支持文字提问 + 可选图片（data URL，jpeg/png/webp ≤6MB，图片随最后一条用户消息发送）。未配置 key 时返回模拟回复（mock=true）。",
@@ -513,9 +739,16 @@
           "required": true,
           "content": {
             "application/json": {
-              "schema": { "$ref": "#/components/schemas/AgentChatRequest" },
+              "schema": {
+                "$ref": "#/components/schemas/AgentChatRequest"
+              },
               "example": {
-                "messages": [{ "role": "user", "text": "前方有什么异常？" }]
+                "messages": [
+                  {
+                    "role": "user",
+                    "text": "前方有什么异常？"
+                  }
+                ]
               }
             }
           }
@@ -525,8 +758,13 @@
             "description": "智能体回复",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/AgentChatResponse" },
-                "example": { "reply": "画面正常，未发现异常情况。", "mock": false }
+                "schema": {
+                  "$ref": "#/components/schemas/AgentChatResponse"
+                },
+                "example": {
+                  "reply": "画面正常，未发现异常情况。",
+                  "mock": false
+                }
               }
             }
           },
@@ -534,8 +772,15 @@
             "description": "请求校验失败（消息数量/长度/图片格式非法）",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ApiError" },
-                "example": { "error": "invalid_request", "details": ["messages: 消息数量最多 20 条"] }
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "error": "invalid_request",
+                  "details": [
+                    "messages: 消息数量最多 20 条"
+                  ]
+                }
               }
             }
           },
@@ -543,8 +788,229 @@
             "description": "豆包服务不可用（网络/限流/上游错误）",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ApiError" },
-                "example": { "error": "doubao_unavailable", "message": "豆包服务暂不可用，请稍后重试" }
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "error": "doubao_unavailable",
+                  "message": "豆包服务暂不可用，请稍后重试"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/detection": {
+      "post": {
+        "tags": [
+          "alarm"
+        ],
+        "operationId": "uploadDetection",
+        "summary": "上传每帧检测元数据（BOX 端）",
+        "description": "BOX 板本地推理后每帧上报时间戳/坐标/置信度（5-10Hz 建议，与 RTSP 标注流同帧同步）。校验通过后经 WS 中枢广播给报警页 HUD；字段越界返回 400，details 为中文错误列表。完整契约见 docs/box-detection-protocol.md。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DetectionData"
+              },
+              "examples": {
+                "单帧检测": {
+                  "value": {
+                    "timestamp": 1757000000123,
+                    "width": 1280,
+                    "height": 720,
+                    "max_conf": 0.87,
+                    "boxes": [
+                      {
+                        "cls": 0,
+                        "label": "person",
+                        "conf": 0.87,
+                        "x1": 100,
+                        "y1": 80,
+                        "x2": 400,
+                        "y2": 600
+                      }
+                    ]
+                  }
+                },
+                "无目标帧": {
+                  "value": {
+                    "timestamp": 1757000000123,
+                    "width": 1280,
+                    "height": 720,
+                    "max_conf": 0.0,
+                    "boxes": []
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "上报成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetectionUploadResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "JSON 非法或字段校验失败（details 为中文错误列表）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "校验失败": {
+                    "value": {
+                      "error": "invalid_detection_data",
+                      "details": [
+                        "boxes.0: 检测框坐标超出分辨率范围"
+                      ]
+                    }
+                  },
+                  "JSON 非法": {
+                    "value": {
+                      "error": "bad_json",
+                      "message": "请求体必须是合法 JSON"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "WS 中枢不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "error": "hub_unreachable",
+                  "message": "中枢服务不可用，请确认 ws 中枢已启动"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "alarm"
+        ],
+        "operationId": "getLatestDetection",
+        "summary": "查询最新检测元数据",
+        "description": "返回最近一条 BOX 检测元数据；从未上报过时 data / receivedAt 为 null（非 WS 客户端轮询兜底，看板走 WS 广播）。",
+        "responses": {
+          "200": {
+            "description": "最新检测元数据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetectionSnapshotResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "WS 中枢不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "error": "hub_unreachable",
+                  "message": "中枢服务不可用，请确认 ws 中枢已启动"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/alarm/snapshot": {
+      "post": {
+        "tags": [
+          "alarm"
+        ],
+        "operationId": "uploadAlarmSnapshot",
+        "summary": "上传告警抓帧 JPEG（BOX 端）",
+        "description": "BOX 端置信度持续超过阈值时（约每 10 秒）上传该时刻的标注帧 JPEG（与推流视频、检测元数据同源同帧）。body 为原始 JPEG 字节（Content-Type: image/jpeg，≤2MB），服务器存入 yolo/image/（时间命名 + latest.jpg 原子写）供报警页右窗口与豆包智能体消费。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary",
+                "description": "原始 JPEG 字节（≤2MB，FF D8 FF 魔数校验）"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "上传成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnapshotUploadResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "空 body 或非 JPEG",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "非 JPEG": {
+                    "value": {
+                      "error": "invalid_jpeg",
+                      "message": "图片必须是 JPEG 格式（FF D8 FF 开头）"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "超过 2MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "error": "body_too_large",
+                  "message": "图片最大 2MB"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type 不是 image/jpeg",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "error": "unsupported_media_type",
+                  "message": "Content-Type 必须是 image/jpeg（原始 JPEG 字节）"
+                }
               }
             }
           }
@@ -556,21 +1022,59 @@
     "schemas": {
       "Vec3": {
         "type": "object",
-        "required": ["x", "y", "z"],
+        "required": [
+          "x",
+          "y",
+          "z"
+        ],
         "properties": {
-          "x": { "type": "number", "description": "X 分量" },
-          "y": { "type": "number", "description": "Y 分量" },
-          "z": { "type": "number", "description": "Z 分量" }
+          "x": {
+            "type": "number",
+            "description": "X 分量"
+          },
+          "y": {
+            "type": "number",
+            "description": "Y 分量"
+          },
+          "z": {
+            "type": "number",
+            "description": "Z 分量"
+          }
         }
       },
       "Battery": {
         "type": "object",
-        "required": ["percentage", "voltage", "current", "temperature"],
+        "required": [
+          "percentage",
+          "voltage",
+          "current",
+          "temperature"
+        ],
         "properties": {
-          "percentage": { "type": "number", "minimum": 0, "maximum": 100, "description": "电量百分比" },
-          "voltage": { "type": "number", "minimum": 0, "maximum": 60, "description": "电压（V）" },
-          "current": { "type": "number", "minimum": -30, "maximum": 30, "description": "电流（A），放电为负、充电为正" },
-          "temperature": { "type": "number", "minimum": -20, "maximum": 120, "description": "电池温度（°C）" },
+          "percentage": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "电量百分比"
+          },
+          "voltage": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 60,
+            "description": "电压（V）"
+          },
+          "current": {
+            "type": "number",
+            "minimum": -30,
+            "maximum": 30,
+            "description": "电流（A），放电为负、充电为正"
+          },
+          "temperature": {
+            "type": "number",
+            "minimum": -20,
+            "maximum": 120,
+            "description": "电池温度（°C）"
+          },
           "status": {
             "$ref": "#/components/schemas/BatteryStatus",
             "description": "电池状态（可选）"
@@ -579,181 +1083,449 @@
       },
       "BatteryStatus": {
         "type": "string",
-        "enum": ["charging", "discharging", "idle", "fault"],
+        "enum": [
+          "charging",
+          "discharging",
+          "idle",
+          "fault"
+        ],
         "description": "充电中 / 放电中 / 空闲 / 故障"
       },
       "Imu": {
         "type": "object",
-        "required": ["roll", "pitch", "yaw"],
+        "required": [
+          "roll",
+          "pitch",
+          "yaw"
+        ],
         "properties": {
-          "roll": { "type": "number", "minimum": -180, "maximum": 180, "description": "横滚角（度）" },
-          "pitch": { "type": "number", "minimum": -180, "maximum": 180, "description": "俯仰角（度）" },
-          "yaw": { "type": "number", "minimum": -180, "maximum": 180, "description": "偏航角（度）" },
-          "accel": { "$ref": "#/components/schemas/Vec3", "description": "加速度（m/s²，可选）" },
-          "gyro": { "$ref": "#/components/schemas/Vec3", "description": "角速度（rad/s，可选）" }
+          "roll": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180,
+            "description": "横滚角（度）"
+          },
+          "pitch": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180,
+            "description": "俯仰角（度）"
+          },
+          "yaw": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180,
+            "description": "偏航角（度）"
+          },
+          "accel": {
+            "$ref": "#/components/schemas/Vec3",
+            "description": "加速度（m/s²，可选）"
+          },
+          "gyro": {
+            "$ref": "#/components/schemas/Vec3",
+            "description": "角速度（rad/s，可选）"
+          }
         }
       },
       "Velocity": {
         "type": "object",
-        "required": ["linear", "angular"],
+        "required": [
+          "linear",
+          "angular"
+        ],
         "properties": {
-          "linear": { "type": "number", "minimum": -5, "maximum": 5, "description": "线速度（m/s）" },
-          "angular": { "type": "number", "minimum": -8, "maximum": 8, "description": "角速度（rad/s）" }
+          "linear": {
+            "type": "number",
+            "minimum": -5,
+            "maximum": 5,
+            "description": "线速度（m/s）"
+          },
+          "angular": {
+            "type": "number",
+            "minimum": -8,
+            "maximum": 8,
+            "description": "角速度（rad/s）"
+          }
         }
       },
       "Motor": {
         "type": "object",
-        "required": ["id", "torque", "temperature"],
+        "required": [
+          "id",
+          "torque",
+          "temperature"
+        ],
         "properties": {
-          "id": { "type": "string", "maxLength": 32, "description": "电机编号，建议宇树命名（FR_0 右前髋 / FR_1 右前大腿 / FR_2 右前小腿，FL/RR/RL 同理）" },
-          "name": { "type": "string", "maxLength": 32, "description": "自定义名称（可选，缺省按 id 显示中文名）" },
-          "torque": { "type": "number", "minimum": -200, "maximum": 200, "description": "扭矩（N·m）" },
-          "temperature": { "type": "number", "minimum": -20, "maximum": 200, "description": "电机温度（°C）" },
-          "fault": { "type": "boolean", "description": "是否故障（可选）" }
+          "id": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "电机编号，建议宇树命名（FR_0 右前髋 / FR_1 右前大腿 / FR_2 右前小腿，FL/RR/RL 同理）"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "自定义名称（可选，缺省按 id 显示中文名）"
+          },
+          "torque": {
+            "type": "number",
+            "minimum": -200,
+            "maximum": 200,
+            "description": "扭矩（N·m）"
+          },
+          "temperature": {
+            "type": "number",
+            "minimum": -20,
+            "maximum": 200,
+            "description": "电机温度（°C）"
+          },
+          "fault": {
+            "type": "boolean",
+            "description": "是否故障（可选）"
+          }
         }
       },
       "RobotState": {
         "type": "string",
-        "enum": ["idle", "standing", "sitting", "walking", "trotting", "error", "estop"],
+        "enum": [
+          "idle",
+          "standing",
+          "sitting",
+          "walking",
+          "trotting",
+          "error",
+          "estop"
+        ],
         "description": "待机 / 站立 / 趴下 / 行走 / 小跑 / 故障 / 急停"
       },
       "SensorData": {
         "type": "object",
-        "required": ["battery", "imu", "velocity"],
+        "required": [
+          "battery",
+          "imu",
+          "velocity"
+        ],
         "properties": {
-          "timestamp": { "type": "integer", "format": "int64", "description": "机器人时钟（ms，可选），缺省由服务器补打" },
-          "battery": { "$ref": "#/components/schemas/Battery" },
-          "imu": { "$ref": "#/components/schemas/Imu" },
-          "velocity": { "$ref": "#/components/schemas/Velocity" },
-          "position": { "$ref": "#/components/schemas/Vec3", "description": "里程计坐标（m，可选）" },
+          "timestamp": {
+            "type": "integer",
+            "format": "int64",
+            "description": "机器人时钟（ms，可选），缺省由服务器补打"
+          },
+          "battery": {
+            "$ref": "#/components/schemas/Battery"
+          },
+          "imu": {
+            "$ref": "#/components/schemas/Imu"
+          },
+          "velocity": {
+            "$ref": "#/components/schemas/Velocity"
+          },
+          "position": {
+            "$ref": "#/components/schemas/Vec3",
+            "description": "里程计坐标（m，可选）"
+          },
           "motors": {
             "type": "array",
             "maxItems": 20,
-            "items": { "$ref": "#/components/schemas/Motor" },
+            "items": {
+              "$ref": "#/components/schemas/Motor"
+            },
             "description": "电机状态（可选，最多 20 条）"
           },
-          "state": { "$ref": "#/components/schemas/RobotState", "description": "机器人状态（可选）" }
+          "state": {
+            "$ref": "#/components/schemas/RobotState",
+            "description": "机器人状态（可选）"
+          }
         }
       },
       "MoveParams": {
         "type": "object",
-        "required": ["vx", "vy", "wz", "duration"],
+        "required": [
+          "vx",
+          "vy",
+          "wz",
+          "duration"
+        ],
         "properties": {
-          "vx": { "type": "number", "minimum": -5, "maximum": 5, "description": "前进速度（m/s），前进为正" },
-          "vy": { "type": "number", "minimum": -5, "maximum": 5, "description": "横移速度（m/s），左移为正" },
-          "wz": { "type": "number", "minimum": -8, "maximum": 8, "description": "转向角速度（rad/s），逆时针为正" },
-          "duration": { "type": "number", "minimum": 0, "maximum": 60, "description": "持续时间（秒）；0 = 持续执行，直到下一条 move / stop / estop" }
+          "vx": {
+            "type": "number",
+            "minimum": -5,
+            "maximum": 5,
+            "description": "前进速度（m/s），前进为正"
+          },
+          "vy": {
+            "type": "number",
+            "minimum": -5,
+            "maximum": 5,
+            "description": "横移速度（m/s），左移为正"
+          },
+          "wz": {
+            "type": "number",
+            "minimum": -8,
+            "maximum": 8,
+            "description": "转向角速度（rad/s），逆时针为正"
+          },
+          "duration": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 60,
+            "description": "持续时间（秒）；0 = 持续执行，直到下一条 move / stop / estop"
+          }
         }
       },
       "MoveCommand": {
         "type": "object",
-        "required": ["type", "params"],
+        "required": [
+          "type",
+          "params"
+        ],
         "properties": {
-          "type": { "const": "move" },
-          "params": { "$ref": "#/components/schemas/MoveParams" }
+          "type": {
+            "const": "move"
+          },
+          "params": {
+            "$ref": "#/components/schemas/MoveParams"
+          }
         }
       },
       "StopCommand": {
         "type": "object",
-        "required": ["type"],
+        "required": [
+          "type"
+        ],
         "properties": {
-          "type": { "const": "stop", "description": "停止运动，保持站立" },
-          "params": { "type": "object", "description": "空对象（可选）" }
+          "type": {
+            "const": "stop",
+            "description": "停止运动，保持站立"
+          },
+          "params": {
+            "type": "object",
+            "description": "空对象（可选）"
+          }
         }
       },
       "StandCommand": {
         "type": "object",
-        "required": ["type"],
+        "required": [
+          "type"
+        ],
         "properties": {
-          "type": { "const": "stand", "description": "站立" },
-          "params": { "type": "object", "description": "空对象（可选）" }
+          "type": {
+            "const": "stand",
+            "description": "站立"
+          },
+          "params": {
+            "type": "object",
+            "description": "空对象（可选）"
+          }
         }
       },
       "SitCommand": {
         "type": "object",
-        "required": ["type"],
+        "required": [
+          "type"
+        ],
         "properties": {
-          "type": { "const": "sit", "description": "趴下" },
-          "params": { "type": "object", "description": "空对象（可选）" }
+          "type": {
+            "const": "sit",
+            "description": "趴下"
+          },
+          "params": {
+            "type": "object",
+            "description": "空对象（可选）"
+          }
         }
       },
       "EstopCommand": {
         "type": "object",
-        "required": ["type"],
+        "required": [
+          "type"
+        ],
         "properties": {
-          "type": { "const": "estop", "description": "紧急停止（最高优先级，立即停车）" },
-          "params": { "type": "object", "description": "空对象（可选）" }
+          "type": {
+            "const": "estop",
+            "description": "紧急停止（最高优先级，立即停车）"
+          },
+          "params": {
+            "type": "object",
+            "description": "空对象（可选）"
+          }
         }
       },
       "ModeParams": {
         "type": "object",
-        "required": ["mode"],
+        "required": [
+          "mode"
+        ],
         "properties": {
           "mode": {
             "type": "string",
-            "enum": ["walk", "trot", "run", "stand", "stair"],
+            "enum": [
+              "walk",
+              "trot",
+              "run",
+              "stand",
+              "stair"
+            ],
             "description": "步态 / 模式：行走 / 小跑 / 奔跑 / 站立 / 爬楼梯"
           },
-          "speedLevel": { "type": "integer", "minimum": 1, "maximum": 3, "description": "速度档位 1–3（可选）" }
+          "speedLevel": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3,
+            "description": "速度档位 1–3（可选）"
+          }
         }
       },
       "ModeCommand": {
         "type": "object",
-        "required": ["type", "params"],
+        "required": [
+          "type",
+          "params"
+        ],
         "properties": {
-          "type": { "const": "mode" },
-          "params": { "$ref": "#/components/schemas/ModeParams" }
+          "type": {
+            "const": "mode"
+          },
+          "params": {
+            "$ref": "#/components/schemas/ModeParams"
+          }
         }
       },
       "ControlCommand": {
         "oneOf": [
-          { "$ref": "#/components/schemas/MoveCommand" },
-          { "$ref": "#/components/schemas/StopCommand" },
-          { "$ref": "#/components/schemas/StandCommand" },
-          { "$ref": "#/components/schemas/SitCommand" },
-          { "$ref": "#/components/schemas/EstopCommand" },
-          { "$ref": "#/components/schemas/ModeCommand" }
+          {
+            "$ref": "#/components/schemas/MoveCommand"
+          },
+          {
+            "$ref": "#/components/schemas/StopCommand"
+          },
+          {
+            "$ref": "#/components/schemas/StandCommand"
+          },
+          {
+            "$ref": "#/components/schemas/SitCommand"
+          },
+          {
+            "$ref": "#/components/schemas/EstopCommand"
+          },
+          {
+            "$ref": "#/components/schemas/ModeCommand"
+          }
         ],
-        "discriminator": { "propertyName": "type" }
+        "discriminator": {
+          "propertyName": "type"
+        }
       },
       "CommandStatus": {
         "type": "string",
-        "enum": ["queued", "sent", "accepted", "rejected", "started", "completed", "failed", "timeout", "dropped"],
+        "enum": [
+          "queued",
+          "sent",
+          "accepted",
+          "rejected",
+          "started",
+          "completed",
+          "failed",
+          "timeout",
+          "dropped"
+        ],
         "description": "命令生命周期：排队 → 发送 → 接受 → 开始 → 完成；或 拒绝 / 失败 / 超时（15s 无终态回执）/ 丢弃（离线）"
       },
       "CommandEvent": {
         "type": "object",
-        "required": ["commandId", "timestamp", "command", "status"],
+        "required": [
+          "commandId",
+          "timestamp",
+          "command",
+          "status"
+        ],
         "properties": {
-          "commandId": { "type": "string", "format": "uuid", "description": "命令唯一 ID（服务器生成）" },
-          "timestamp": { "type": "integer", "format": "int64", "description": "创建时间（服务器 ms）" },
-          "sentAt": { "type": "integer", "format": "int64", "description": "推送给机器人的时间（可选）" },
-          "command": { "$ref": "#/components/schemas/ControlCommand" },
-          "status": { "$ref": "#/components/schemas/CommandStatus" },
-          "detail": { "type": "string", "description": "状态说明（可选，如超时/离线原因）" }
+          "commandId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "命令唯一 ID（服务器生成）"
+          },
+          "timestamp": {
+            "type": "integer",
+            "format": "int64",
+            "description": "创建时间（服务器 ms）"
+          },
+          "sentAt": {
+            "type": "integer",
+            "format": "int64",
+            "description": "推送给机器人的时间（可选）"
+          },
+          "command": {
+            "$ref": "#/components/schemas/ControlCommand"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CommandStatus"
+          },
+          "detail": {
+            "type": "string",
+            "description": "状态说明（可选，如超时/离线原因）"
+          }
         }
       },
       "StreamState": {
         "type": "string",
-        "enum": ["up", "down", "restarting", "unknown"],
+        "enum": [
+          "up",
+          "down",
+          "restarting",
+          "unknown"
+        ],
         "description": "视频流运行状态：在线 / 无源 / 切换中 / 未知"
       },
       "StreamMode": {
         "type": "string",
-        "enum": ["publish", "pull"],
+        "enum": [
+          "publish",
+          "pull"
+        ],
         "description": "信号源模式：publish=机器人推流到该路径（source: publisher）；pull=MediaMTX 按需拉上游 RTSP"
       },
       "StreamInfo": {
         "type": "object",
-        "required": ["path", "mode", "sourceUrl", "state", "whepUrl", "whipUrl"],
+        "required": [
+          "path",
+          "mode",
+          "sourceUrl",
+          "state",
+          "whepUrl",
+          "whipUrl"
+        ],
         "properties": {
-          "path": { "type": "string", "description": "MediaMTX 路径名（如 robot/cam）" },
-          "mode": { "$ref": "#/components/schemas/StreamMode" },
-          "sourceUrl": { "type": "string", "description": "pull 时为当前 RTSP 源；publish 时为上次拉流地址记忆（用于预填）" },
-          "state": { "$ref": "#/components/schemas/StreamState" },
-          "checkedAt": { "type": ["integer", "null"], "format": "int64", "description": "状态检查时间（ms）" },
-          "whepUrl": { "type": "string", "description": "浏览器 WHEP 订阅地址（WebRTC 拉流）" },
-          "whipUrl": { "type": "string", "description": "WHIP 发布地址" }
+          "path": {
+            "type": "string",
+            "description": "MediaMTX 路径名（如 robot/cam）"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/StreamMode"
+          },
+          "sourceUrl": {
+            "type": "string",
+            "description": "pull 时为当前 RTSP 源；publish 时为上次拉流地址记忆（用于预填）"
+          },
+          "state": {
+            "$ref": "#/components/schemas/StreamState"
+          },
+          "checkedAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "状态检查时间（ms）"
+          },
+          "whepUrl": {
+            "type": "string",
+            "description": "浏览器 WHEP 订阅地址（WebRTC 拉流）"
+          },
+          "whipUrl": {
+            "type": "string",
+            "description": "WHIP 发布地址"
+          }
         }
       },
       "StreamSourceRequest": {
@@ -764,53 +1536,100 @@
             "$ref": "#/components/schemas/StreamMode",
             "description": "缺省视为 pull（兼容旧调用只传 sourceUrl）；mode=pull 时 sourceUrl 必填"
           },
-          "sourceUrl": { "type": "string", "maxLength": 500, "description": "RTSP 源地址，必须以 rtsp:// 开头（mode=pull 时必填）" },
-          "path": { "type": "string", "description": "MediaMTX 路径名（可选，缺省用 STREAM_PATH 配置，默认 robot/cam）" }
+          "sourceUrl": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "RTSP 源地址，必须以 rtsp:// 开头（mode=pull 时必填）"
+          },
+          "path": {
+            "type": "string",
+            "description": "MediaMTX 路径名（可选，缺省用 STREAM_PATH 配置，默认 robot/cam）"
+          }
         }
       },
       "StreamSourceResponse": {
         "allOf": [
-          { "$ref": "#/components/schemas/StreamInfo" },
+          {
+            "$ref": "#/components/schemas/StreamInfo"
+          },
           {
             "type": "object",
-            "required": ["message"],
+            "required": [
+              "message"
+            ],
             "properties": {
-              "message": { "type": "string", "description": "中文提示信息" }
+              "message": {
+                "type": "string",
+                "description": "中文提示信息"
+              }
             }
           }
         ]
       },
       "ApiError": {
         "type": "object",
-        "required": ["error"],
+        "required": [
+          "error"
+        ],
         "properties": {
-          "error": { "type": "string", "description": "错误码：bad_json / invalid_sensor_data / invalid_command / robot_offline / invalid_mode / invalid_source / mediamtx_unreachable / hub_unreachable" },
-          "message": { "type": "string", "description": "中文错误说明" },
+          "error": {
+            "type": "string",
+            "description": "错误码：bad_json / invalid_sensor_data / invalid_detection_data / invalid_command / robot_offline / invalid_mode / invalid_source / mediamtx_unreachable / hub_unreachable / unsupported_media_type / body_too_large / invalid_jpeg / invalid_image_name / image_not_found / alarm_unavailable"
+          },
+          "message": {
+            "type": "string",
+            "description": "中文错误说明"
+          },
           "details": {
             "type": "array",
-            "items": { "type": "string" },
+            "items": {
+              "type": "string"
+            },
             "description": "字段级中文校验错误列表（仅校验失败时出现）"
           }
         }
       },
       "SensorUploadResponse": {
         "type": "object",
-        "required": ["ok", "receivedAt", "robotOnline"],
+        "required": [
+          "ok",
+          "receivedAt",
+          "robotOnline"
+        ],
         "properties": {
-          "ok": { "const": true },
-          "receivedAt": { "type": "integer", "format": "int64", "description": "服务器接收时间（ms）" },
-          "robotOnline": { "type": "boolean", "description": "当前机器人是否在线" }
+          "ok": {
+            "const": true
+          },
+          "receivedAt": {
+            "type": "integer",
+            "format": "int64",
+            "description": "服务器接收时间（ms）"
+          },
+          "robotOnline": {
+            "type": "boolean",
+            "description": "当前机器人是否在线"
+          }
         }
       },
       "SensorSnapshotResponse": {
         "type": "object",
         "properties": {
           "data": {
-            "oneOf": [{ "$ref": "#/components/schemas/SensorData" }, { "type": "null" }],
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SensorData"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "description": "最新传感器数据（从未上报时为 null）"
           },
           "receivedAt": {
-            "type": ["integer", "null"],
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64",
             "description": "接收时间（ms）"
           }
@@ -818,62 +1637,162 @@
       },
       "ControlResponse": {
         "type": "object",
-        "required": ["commandId", "status", "robotOnline"],
+        "required": [
+          "commandId",
+          "status",
+          "robotOnline"
+        ],
         "properties": {
-          "commandId": { "type": "string", "format": "uuid" },
-          "status": { "const": "queued" },
-          "robotOnline": { "const": true }
+          "commandId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "const": "queued"
+          },
+          "robotOnline": {
+            "const": true
+          }
         }
       },
       "ControlOfflineResponse": {
         "type": "object",
-        "required": ["error", "commandId", "status", "message"],
+        "required": [
+          "error",
+          "commandId",
+          "status",
+          "message"
+        ],
         "properties": {
-          "error": { "const": "robot_offline" },
-          "commandId": { "type": "string", "format": "uuid" },
-          "status": { "const": "dropped" },
-          "message": { "type": "string" }
+          "error": {
+            "const": "robot_offline"
+          },
+          "commandId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "const": "dropped"
+          },
+          "message": {
+            "type": "string"
+          }
         }
       },
       "StatusResponse": {
         "type": "object",
-        "required": ["robotOnline", "robotId", "lastHeartbeatAt", "lastSensorAt", "serverTime", "stream", "sensorCount", "commandCount"],
+        "required": [
+          "robotOnline",
+          "robotId",
+          "lastHeartbeatAt",
+          "lastSensorAt",
+          "serverTime",
+          "stream",
+          "sensorCount",
+          "commandCount"
+        ],
         "properties": {
-          "robotOnline": { "type": "boolean", "description": "机器人是否在线（WS 心跳 5s 超时判离线）" },
-          "robotId": { "type": ["string", "null"], "description": "机器人编号（hello 上报）" },
-          "lastHeartbeatAt": { "type": ["integer", "null"], "format": "int64", "description": "最后心跳时间（ms）" },
-          "lastSensorAt": { "type": ["integer", "null"], "format": "int64", "description": "最后传感器时间（ms）" },
-          "serverTime": { "type": "integer", "format": "int64", "description": "服务器当前时间（ms）" },
-          "stream": { "$ref": "#/components/schemas/StreamInfo" },
-          "sensorCount": { "type": "integer", "description": "累计接收传感器条数" },
-          "commandCount": { "type": "integer", "description": "累计命令条数" }
+          "robotOnline": {
+            "type": "boolean",
+            "description": "机器人是否在线（WS 心跳 5s 超时判离线）"
+          },
+          "robotId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "机器人编号（hello 上报）"
+          },
+          "lastHeartbeatAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "最后心跳时间（ms）"
+          },
+          "lastSensorAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "最后传感器时间（ms）"
+          },
+          "serverTime": {
+            "type": "integer",
+            "format": "int64",
+            "description": "服务器当前时间（ms）"
+          },
+          "stream": {
+            "$ref": "#/components/schemas/StreamInfo"
+          },
+          "sensorCount": {
+            "type": "integer",
+            "description": "累计接收传感器条数"
+          },
+          "commandCount": {
+            "type": "integer",
+            "description": "累计命令条数"
+          }
         }
       },
       "AlertLevel": {
         "type": "string",
-        "enum": ["绿", "黄", "红", "紫"],
+        "enum": [
+          "绿",
+          "黄",
+          "红",
+          "紫"
+        ],
         "description": "警报等级，从低到高：绿（正常）→ 黄（注意）→ 红（危险）→ 紫（极端危险）"
       },
       "AlarmResult": {
         "type": "object",
-        "required": ["image", "alert_level", "description", "suggestion"],
+        "required": [
+          "image",
+          "alert_level",
+          "description",
+          "suggestion"
+        ],
         "properties": {
-          "image": { "type": "string", "description": "yolo 截图文件名（时间命名，如 20260906_143022.jpg）" },
-          "alert_level": { "$ref": "#/components/schemas/AlertLevel" },
-          "description": { "type": "string", "description": "图片内容描述（人员摔倒、火灾风险、建筑倒塌等场景，豆包生成）" },
-          "suggestion": { "type": "string", "description": "建议操作（如报警 110 / 人员救助 120 / 火灾救援 119 / 人工复核）" },
-          "created_at": { "type": "string", "description": "截图拍摄时间（yyyy-MM-dd HH:mm:ss）" },
-          "analyzed_at": { "type": "string", "description": "豆包分析完成时间（yyyy-MM-dd HH:mm:ss）" }
+          "image": {
+            "type": "string",
+            "description": "检测截图文件名（时间命名，如 20260906_143022.jpg）"
+          },
+          "alert_level": {
+            "$ref": "#/components/schemas/AlertLevel"
+          },
+          "description": {
+            "type": "string",
+            "description": "图片内容描述（人员摔倒、火灾风险、建筑倒塌等场景，豆包生成）"
+          },
+          "suggestion": {
+            "type": "string",
+            "description": "建议操作（如报警 110 / 人员救助 120 / 火灾救援 119 / 人工复核）"
+          },
+          "created_at": {
+            "type": "string",
+            "description": "截图拍摄时间（yyyy-MM-dd HH:mm:ss）"
+          },
+          "analyzed_at": {
+            "type": "string",
+            "description": "豆包分析完成时间（yyyy-MM-dd HH:mm:ss）"
+          }
         }
       },
       "AlarmHistoryResponse": {
         "type": "object",
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "properties": {
           "items": {
             "type": "array",
             "description": "分析历史（新 → 旧，封顶 50 条）",
-            "items": { "$ref": "#/components/schemas/AlarmResult" }
+            "items": {
+              "$ref": "#/components/schemas/AlarmResult"
+            }
           }
         }
       },
@@ -886,10 +1805,22 @@
             "description": "历史消息平铺（最后一条为用户当前提问；最多 20 条）",
             "items": {
               "type": "object",
-              "required": ["role", "text"],
+              "required": [
+                "role",
+                "text"
+              ],
               "properties": {
-                "role": { "type": "string", "enum": ["user", "assistant"] },
-                "text": { "type": "string", "maxLength": 4000 }
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "user",
+                    "assistant"
+                  ]
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 4000
+                }
               }
             }
           },
@@ -901,10 +1832,171 @@
       },
       "AgentChatResponse": {
         "type": "object",
-        "required": ["reply", "mock"],
+        "required": [
+          "reply",
+          "mock"
+        ],
         "properties": {
-          "reply": { "type": "string", "description": "智能体中文回复" },
-          "mock": { "type": "boolean", "description": "true = 未配置 DOUBAO_API_KEY 时的模拟回复" }
+          "reply": {
+            "type": "string",
+            "description": "智能体中文回复"
+          },
+          "mock": {
+            "type": "boolean",
+            "description": "true = 未配置 DOUBAO_API_KEY 时的模拟回复"
+          }
+        }
+      },
+      "DetectionBox": {
+        "type": "object",
+        "required": [
+          "cls",
+          "conf",
+          "x1",
+          "y1",
+          "x2",
+          "y2"
+        ],
+        "properties": {
+          "cls": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9999,
+            "description": "类别编号"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "类别名（可选）"
+          },
+          "conf": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "置信度 0-1"
+          },
+          "x1": {
+            "type": "number",
+            "description": "左上角 x（像素）"
+          },
+          "y1": {
+            "type": "number",
+            "description": "左上角 y（像素）"
+          },
+          "x2": {
+            "type": "number",
+            "description": "右下角 x（像素，须 x1<x2）"
+          },
+          "y2": {
+            "type": "number",
+            "description": "右下角 y（像素，须 y1<y2）"
+          }
+        },
+        "description": "单个检测框：坐标基于 width×height 画面，须满足 x1<x2、y1<y2 且不超出分辨率"
+      },
+      "DetectionData": {
+        "type": "object",
+        "required": [
+          "width",
+          "height",
+          "max_conf",
+          "boxes"
+        ],
+        "properties": {
+          "timestamp": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "BOX 时钟 ms（该帧推理时刻 = 推流帧水印，可选；缺省由服务器补打 receivedAt）"
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 16384,
+            "description": "画面宽（像素）"
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 16384,
+            "description": "画面高（像素）"
+          },
+          "max_conf": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "本帧最大置信度 0-1"
+          },
+          "boxes": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/DetectionBox"
+            },
+            "description": "检测框数组（无目标为空数组，最多 100 个）"
+          }
+        },
+        "description": "BOX 端每帧检测元数据：与 RTSP 标注流同源同帧（timestamp 与画面水印一致），供报警页 HUD 展示"
+      },
+      "DetectionUploadResponse": {
+        "type": "object",
+        "required": [
+          "ok",
+          "receivedAt"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "receivedAt": {
+            "type": "integer",
+            "format": "int64",
+            "description": "服务器收到时间 ms"
+          },
+          "robotOnline": {
+            "type": "boolean",
+            "description": "机器狗是否在线"
+          }
+        }
+      },
+      "DetectionSnapshotResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DetectionData"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "最新一条检测元数据（未上报过为 null）"
+          },
+          "receivedAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "服务器收到时间 ms"
+          }
+        }
+      },
+      "SnapshotUploadResponse": {
+        "type": "object",
+        "required": [
+          "ok",
+          "image"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "image": {
+            "type": "string",
+            "description": "服务器命名的文件名（YYYYMMDD_HHMMSS.jpg，可带 _xxx 后缀）"
+          }
         }
       }
     }
@@ -922,10 +2014,26 @@
   "x-video-protocols": {
     "overview": "视频桥接由外部二进制 MediaMTX（RTSP→WebRTC 桥，不转码）完成；本服务（:3000）仅管理它。视频必须 H.264 Baseline/Main 无 B 帧（建议 720p30，Go2 相机默认满足）。Go2 原生流为 UDP 组播（230.1.1.1:1720），见 mediamtx.yml 两种方式接入。上游接入支持两种模式：拉流（source: rtsp://…/udp://… + sourceOnDemand，MediaMTX 按需拉源）与推流（source: publisher，机器人端主动推送，见 rtspPush）。同一 MediaMTX 路径（如 robot/cam）同时提供 RTSP 与 WHEP 两种拉流方式，客户端任选。",
     "ports": [
-      { "port": 8554, "proto": "RTSP（TCP）", "use": "机器人推流/拉流入口；RTSP 客户端直拉 rtsp://<主机IP>:8554/robot/cam" },
-      { "port": 8889, "proto": "WHEP/WHIP 信令（HTTP）", "use": "浏览器/App 低延迟拉流（WHEP）/ 发布（WHIP）的 SDP 交换" },
-      { "port": 8189, "proto": "WebRTC ICE（UDP）", "use": "协商后实际 RTP 媒体传输" },
-      { "port": 9997, "proto": "MediaMTX Control API（HTTP，仅 127.0.0.1）", "use": "动态增改路径（本服务内部调用，路径名含 / 须 URL 编码）" }
+      {
+        "port": 8554,
+        "proto": "RTSP（TCP）",
+        "use": "机器人推流/拉流入口；RTSP 客户端直拉 rtsp://<主机IP>:8554/robot/cam"
+      },
+      {
+        "port": 8889,
+        "proto": "WHEP/WHIP 信令（HTTP）",
+        "use": "浏览器/App 低延迟拉流（WHEP）/ 发布（WHIP）的 SDP 交换"
+      },
+      {
+        "port": 8189,
+        "proto": "WebRTC ICE（UDP）",
+        "use": "协商后实际 RTP 媒体传输"
+      },
+      {
+        "port": 9997,
+        "proto": "MediaMTX Control API（HTTP，仅 127.0.0.1）",
+        "use": "动态增改路径（本服务内部调用，路径名含 / 须 URL 编码）"
+      }
     ],
     "rtsp": {
       "pullUrl": "rtsp://<主机IP>:8554/robot/cam",

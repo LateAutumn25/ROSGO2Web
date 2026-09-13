@@ -7,6 +7,7 @@ import type {
   CommandEvent,
   ControlCommand,
   DashboardWelcomeMsg,
+  DetectionRecord,
   LogEntry,
   RobotCommandMsg,
   RobotWelcomeMsg,
@@ -43,6 +44,7 @@ export function buildDashboardWelcome(p: {
   lastHeartbeatAt: number | null;
   lastSensorAt: number | null;
   stream: StreamInfo | null;
+  detection: DetectionRecord | null;
   commands: CommandEvent[];
   logs: LogEntry[];
 }): DashboardWelcomeMsg {
@@ -51,6 +53,10 @@ export function buildDashboardWelcome(p: {
 
 export function buildSnapshotMsg(record: SensorRecord) {
   return { type: "snapshot" as const, data: record.data, receivedAt: record.receivedAt };
+}
+
+export function buildDetectionMsg(record: DetectionRecord) {
+  return { type: "detection" as const, data: record.data, receivedAt: record.receivedAt };
 }
 
 export function buildRobotStatusMsg(p: {
