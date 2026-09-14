@@ -1,6 +1,8 @@
 "use client";
 /**
- * 左侧竖直导航栏：Go2 控制台 / 报警 / 智能体窗口 三页（底部附 API 文档入口）。
+ * 左侧竖直导航栏：ROSGO2智能巡检平台五页
+ *   （首页 / 控制中心 / 数据中心 / 地图管理 / 设备管理，底部附 API 文档入口）。
+ * 算法中心路由 /algorithms 保留，但暂不放入导航菜单。
  * 桌面端固定左侧竖排，窄屏退化为顶部横排。
  */
 import Link from "next/link";
@@ -9,7 +11,53 @@ import { usePathname } from "next/navigation";
 const NAV_ITEMS = [
   {
     href: "/",
-    label: "Go2 控制台",
+    label: "首页",
+    icon: (
+      // 房子
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="size-5">
+        <path d="M3 11 12 3l9 8" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M5 10v10h14V10" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    ),
+  },
+  {
+    href: "/control",
+    label: "控制中心",
+    icon: (
+      // 手柄（远程遥控）
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="size-5">
+        <path d="M7 7h10a5 5 0 0 1 5 5v1a3 3 0 0 1-3 3h-1a2 2 0 0 0-2 2v1a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2v-1a2 2 0 0 0-2-2H5a3 3 0 0 1-3-3v-1a5 5 0 0 1 5-5Z" />
+        <circle cx="8" cy="11" r="0.7" fill="currentColor" stroke="none" />
+        <circle cx="16" cy="11" r="0.7" fill="currentColor" stroke="none" />
+      </svg>
+    ),
+  },
+  {
+    href: "/data",
+    label: "数据中心",
+    icon: (
+      // 数据库
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="size-5">
+        <ellipse cx="12" cy="5.5" rx="7" ry="2.8" />
+        <path d="M5 5.5V12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8V5.5" />
+        <path d="M5 12v6.5c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8V12" />
+      </svg>
+    ),
+  },
+  {
+    href: "/maps",
+    label: "地图管理",
+    icon: (
+      // 地图（折页）
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="size-5">
+        <path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z" strokeLinejoin="round" />
+        <path d="M9 3v15M15 6v15" />
+      </svg>
+    ),
+  },
+  {
+    href: "/devices",
+    label: "设备管理",
     icon: (
       // 机器人（头 + 机身）
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="size-5">
@@ -18,28 +66,6 @@ const NAV_ITEMS = [
         <circle cx="10.6" cy="13" r="0.6" fill="currentColor" stroke="none" />
         <circle cx="13.4" cy="13" r="0.6" fill="currentColor" stroke="none" />
         <path d="M9 18h6" />
-      </svg>
-    ),
-  },
-  {
-    href: "/alarm",
-    label: "报警",
-    icon: (
-      // 铃铛
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="size-5">
-        <path d="M6 10a6 6 0 1 1 12 0c0 3.5 1.5 5 1.5 5h-15S6 13.5 6 10Z" />
-        <path d="M10 19a2.2 2.2 0 0 0 4 0" />
-      </svg>
-    ),
-  },
-  {
-    href: "/agent",
-    label: "智能体窗口",
-    icon: (
-      // 对话气泡 + 星点
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="size-5">
-        <path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-4 3.5V6Z" />
-        <path d="M12 10v.01M9 10v.01M15 10v.01" strokeLinecap="round" />
       </svg>
     ),
   },
@@ -60,7 +86,7 @@ function NavLink({ href, label, icon, active }: { href: string; label: string; i
   return (
     <Link
       href={href}
-      className={`flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors md:rounded-none md:border-l-2 ${
+      className={`flex items-center gap-3 rounded-md px-3 py-2 text-base font-medium transition-colors md:rounded-none md:border-l-2 ${
         active
           ? "bg-accent/10 text-accent md:border-l-accent"
           : "text-ink-muted hover:bg-surface-2 hover:text-ink md:border-l-transparent"
@@ -80,7 +106,7 @@ export function Sidebar() {
       {/* 品牌区 */}
       <div className="hidden items-center gap-2 px-4 py-4 md:flex">
         <span className="led led-ok" />
-        <span className="text-sm font-semibold tracking-wide">ROSGO2</span>
+        <span className="truncate text-base font-semibold tracking-wide">ROSGO2智能巡检平台</span>
       </div>
 
       {/* 导航项：窄屏横排，桌面竖排 */}

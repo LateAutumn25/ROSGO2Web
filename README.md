@@ -1,4 +1,4 @@
-# ROSGO2Web — 宇树 Go2 / Go2 Air 机器狗 Web 控制看板
+# ROSGO2Web — ROSGO2 智能巡检平台（宇树 Go2 机器狗 Web 看板）
 
 基于 Next.js 的机器狗远程控制看板：浏览器查看实时视频与传感器数据，通过网页按键 / 键盘遥控机器狗。前端视频走 **WebRTC（WHEP）**，机器狗经 **RTSP 推流** 到 MediaMTX；浏览器通过 HTTP JSON 下发控制命令，**机器狗通过 WebSocket 订阅命令**。
 
@@ -130,6 +130,9 @@ npm run fake-robot
 | `/api/alarm/snapshot` | POST | BOX 端上传告警抓帧 JPEG（置信度超阈值时，存 yolo/image/ 供豆包分析） |
 | `/api/alarm/latest` · `/api/alarm/image` · `/api/alarm/history` | GET | 最新告警 / 抓帧截图 / 分析历史 |
 | `/api/agent/chat` | POST | 智能体聊天（服务端代调豆包，API Key 不出浏览器） |
+| `/api/devices` | GET / POST / PUT / DELETE | 设备列表 / 新增 / 更新 / 批量删除（数据库接口预留，当前内存仓储） |
+| `/api/maps` | GET / POST / DELETE | 地图列表 / 导入 / 批量删除（同上） |
+| `/api/datacenter` | GET / DELETE | 数据中心条目（告警记录：筛选 + 分页）/ 删除（`?ids=a,b`） |
 
 - **Swagger UI**：`http://localhost:3000/docs`，规范文件 [public/openapi.json](public/openapi.json)（OpenAPI 3.1，供机器狗端 / App 端开发对接）
 - 控制命令示例：
@@ -201,14 +204,15 @@ curl -X POST http://localhost:3000/api/control -H "Content-Type: application/jso
 
 ## 报警与智能体（BOX 端识别 + 豆包）
 
-左侧导航栏三页：**Go2 控制台**（`/`）、**报警**（`/alarm`）、**智能体窗口**（`/agent`）。
+左侧导航栏六页：**首页**（`/`）、**控制中心**（`/control`）、**数据中心**（`/data`）、**算法中心**（`/algorithms`）、**地图管理**（`/maps`）、**设备管理**（`/devices`）。原报警页功能已移植到首页告警面板，智能体窗口改为右下角全局悬浮助手。
 
 ### 工作流程
 
-1. **BOX 检测端**（机器狗上的 BOX 开发板，契约见 [docs/box-detection-protocol.md](docs/box-detection-protocol.md)）：本地 YOLO 推理画框（含帧时间水印）→ ① RTSP 推流标注视频到 MediaMTX `robot/annotated`（报警页左窗口经 WHEP 播放）→ ② 每帧 `POST /api/detection` 上报时间戳/坐标/置信度（中枢 WS 广播，报警页 HUD 与画面水印一一对应同步）→ ③ 置信度持续 > 0.6 时每 10 秒 `POST /api/alarm/snapshot` 上传标注帧 JPEG 存入 `yolo/image/`
+1. **BOX 检测端**（机器狗上的 BOX 开发板，契约见 [docs/box-detection-protocol.md](docs/box-detection-protocol.md)）：本地 YOLO 推理画框（含帧时间水印）→ ① RTSP 推流标注视频到 MediaMTX `robot/annotated`（首页告警面板经 WHEP 播放）→ ② 每帧 `POST /api/detection` 上报时间戳/坐标/置信度（中枢 WS 广播，告警面板 HUD 与画面水印一一对应同步）→ ③ 置信度持续 > 0.6 时每 10 秒 `POST /api/alarm/snapshot` 上传标注帧 JPEG 存入 `yolo/image/`
 2. **doubao 智能体**（[doubaominiv2/agent.py](doubaominiv2/agent.py)）：每 2 秒轮询新截图 → 火山方舟豆包多模态分析 → 告警 JSON 写入 `doubaominiv2/results/`
-3. **报警页**：标注视频 + 最新抓帧 + 告警 JSON 美化展示（四级徽章：绿→黄→红→紫，110/119/120 高亮）
-4. **智能体窗口**：与豆包对话（文字 + 图片），Key 仅在服务端
+3. **首页告警面板**：标注视频 + 最新抓帧 + 告警 JSON 美化展示（四级徽章：绿→黄→红→紫，110/119/120 高亮）
+4. **数据中心**：告警记录作为异常图片条目存入数据中心（筛选 / 预览 / 批量下载 / 删除 / 翻页）
+5. **悬浮智能助手**：右下角气泡唤出，与豆包对话（文字 + 图片），Key 仅在服务端
 
 > 服务端 YOLO 识别已关闭（[yolo/yolo_service.py](yolo/yolo_service.py) 仅作 BOX 端参考模板保留，npm scripts 与 pm2 不再启动）。
 
@@ -353,19 +357,25 @@ ROSGO2Web/
 │   ├── useWebRTCPlayer.ts                #   WHEP 播放器：offer/answer + trickle ICE + 断线重连
 │   ├── useWhipPublisher.ts               #   本地摄像头 WHIP 发布（无机器人自测用）
 │   ├── useKeyboardControl.ts             #   WASD / 方向键 / QE / X 键盘控制
-│   └── usePolling.ts                     #   通用轮询 hook（报警/历史/状态心跳共用）
+│   ├── usePolling.ts                     #   通用轮询 hook（告警/历史/状态心跳共用）
+│   ├── useRepoList.ts                    #   仓储列表轮询（refresh 手动重拉）
+│   └── useDevices.ts / useMaps.ts        #   设备 / 地图列表 hook（5s 轮询 /api/*，数据库接口预留）
 │
 ├── components/
-│   ├── nav/Sidebar.tsx                   #   左侧导航栏：Go2 控制台 / 报警 / 智能体窗口
-│   ├── dashboard/                        #   看板：Dashboard（组合根）/ StatusBar / VideoPanel / ControlPad / TelemetryPanel / CommandLog
-│   ├── alarm/                            #   报警页：AlarmPage（组合根）/ AlarmVideo（WHEP 标注流 + 检测元数据 HUD）/ AlarmResultPanel（告警 JSON 美化）
-│   ├── agent/AgentPage.tsx               #   智能体窗口：豆包聊天 + 图片上传 + 分析历史
-│   └── ui/BatteryGauge.tsx               #   电池 270° 弧形表盘（SVG）
+│   ├── nav/Sidebar.tsx                   #   左侧导航栏六页：首页/控制中心/数据中心/算法中心/地图管理/设备管理
+│   ├── dashboard/                        #   看板组件：StatusBar / VideoPanel / ControlPad / TelemetryPanel / CommandLog（控制中心复用）
+│   ├── home/                             #   首页：HomePage（组合根）/ StatCard（统计框）/ AlarmPanel（告警面板）/ 设备与地图列表 / 在线与作业中列表
+│   ├── control/ControlCenter.tsx         #   控制中心：视频→控制→IMU→日志纵列 + 右侧可隐藏设备分类树
+│   ├── data/                             #   数据中心：DataCenterPage（筛选/工具条/分页）+ DataCard（视频 App 样式卡片）
+│   ├── algorithms/ · maps/ · devices/    #   算法中心（占位）/ 地图管理 / 设备管理
+│   ├── alarm/                            #   AlarmVideo（WHEP 标注流 + 检测元数据 HUD）/ AlarmResultPanel（告警 JSON 美化）
+│   ├── agent/AgentFloat.tsx              #   全局悬浮智能助手（豆包聊天 + 图片上传）
+│   └── ui/                               #   Modal（浮层）/ EmptyState（空状态）/ DeviceTree（分类树）/ BatteryGauge / ImuChart
 │
 ├── app/                                  # ── Next.js App Router（页面 + API routes）──
-│   ├── layout.tsx / page.tsx             #   根布局（zh-CN + 导航栏）+ 看板页
+│   ├── layout.tsx / page.tsx             #   根布局（zh-CN + 导航栏 + 悬浮助手）+ 首页
 │   ├── globals.css                       #   Tailwind v4 主题令牌（白底黑灰 + violet + .panel/.led/.num）
-│   ├── alarm/ · agent/ · docs/           #   报警页 · 智能体页 · Swagger UI 文档页（/docs）
+│   ├── control/ · data/ · algorithms/ · maps/ · devices/ · docs/   #   六个业务页 + Swagger UI 文档页（/docs）
 │   └── api/                              #   REST API（全部 force-dynamic）
 │       ├── sensors/route.ts              #     POST 传感器上报（zod 校验 → 中枢广播）/ GET 最新快照
 │       ├── detection/route.ts            #     POST BOX 检测元数据上报（zod 校验 → 中枢广播）/ GET 最新一条
@@ -373,7 +383,19 @@ ROSGO2Web/
 │       ├── status/route.ts               #     GET 系统状态
 │       ├── stream/                       #     GET 流信息 / POST 修改 RTSP 源
 │       ├── alarm/                        #     snapshot（BOX 上传抓帧）/ latest / image / history（读截图 + doubao 产物）
-│       └── agent/chat/route.ts           #     POST 智能体聊天（服务端代调豆包）
+│       ├── agent/chat/route.ts           #     POST 智能体聊天（服务端代调豆包）
+│       ├── devices/ · maps/              #     设备 / 地图 CRUD（数据库接口预留，当前内存仓储）
+│       └── datacenter/route.ts           #     数据中心条目：告警历史映射 + 筛选分页 + 删除
+│
+├── lib/
+│   └── repo/                             # ── 数据仓储层（数据库接口预留）──
+│       ├── types.ts                      #    Device / MapInfo / DataItem 类型 + zod 校验（前后端共享）
+│       └── store.ts                      #    内存仓储（初始为空，TODO(MySQL) 注释含建表草案与替换 SQL）
+│
+├── mysql/                                # ── MySQL 数据库环境（准备就绪，暂未启用，见 mysql/README.md）──
+│   ├── docker-compose.yml                #    MySQL 8.0 容器（3306，数据挂载 ./go2data）
+│   ├── init/001_schema.sql               #    建库建表草稿（devices/maps/data_items/algorithms）
+│   └── go2data/                          #    数据文件目录（挂载点，内容不入库 git）
 │
 ├── public/openapi.json                   # OpenAPI 3.1 规范（含 alarm / agent 端点与 schema）
 │
@@ -396,7 +418,10 @@ ROSGO2Web/
 
 | 想改什么 | 文件 |
 |---|---|
-| 看板布局 / 卡片摆放 | [app/page.tsx](app/page.tsx)、[components/dashboard/Dashboard.tsx](components/dashboard/Dashboard.tsx) |
+| 首页布局（统计框 / 告警面板 / 列表） | [app/page.tsx](app/page.tsx)、[components/home/HomePage.tsx](components/home/HomePage.tsx) |
+| 控制中心布局（视频/控制/IMU/日志 + 设备树） | [components/control/ControlCenter.tsx](components/control/ControlCenter.tsx) |
+| 设备 / 地图数据（数据库接口预留） | [lib/repo/types.ts](lib/repo/types.ts)（类型）→ [lib/repo/store.ts](lib/repo/store.ts)（仓储）→ [app/api/devices](app/api/devices/route.ts) / [app/api/maps](app/api/maps/route.ts) / [app/api/datacenter](app/api/datacenter/route.ts)（路由） |
+| MySQL 数据库环境 | [mysql/](mysql/README.md)（docker compose + 建表草稿，暂未启用） |
 | 新增遥测字段 | [types/schemas.ts](types/schemas.ts)（schema）→ [components/dashboard/TelemetryPanel.tsx](components/dashboard/TelemetryPanel.tsx)（展示）→ [lib/format.ts](lib/format.ts)（标签） |
 | 新增命令类型 | [types/schemas.ts](types/schemas.ts)（discriminatedUnion）→ [lib/controlMappings.ts](lib/controlMappings.ts) / [ControlPad.tsx](components/dashboard/ControlPad.tsx)（UI）→ README 与 [public/openapi.json](public/openapi.json)（文档） |
 | 颜色 / 浅色主题（白底黑灰） | [app/globals.css](app/globals.css)（`@theme` 令牌） |

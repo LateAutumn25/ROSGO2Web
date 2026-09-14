@@ -39,6 +39,10 @@ __pycache__/
 /mediamtx.exe
 /test_video.mp4
 
+# mysql 数据目录（仅保留占位文件，数据文件不入库）
+/mysql/go2data/*
+!/mysql/go2data/.gitkeep
+
 # vercel
 .vercel
 

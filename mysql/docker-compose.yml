@@ -1,0 +1,36 @@
+# ROSGO2 MySQL 数据库环境（当前尚未启用：按设计文档「数据库暂时不搭建，后序搭建成功后统一」）
+# 数据存放在 go2data/ 目录（本机为直接挂载，迁移 Linux 服务器时整个 mysql/ 目录拷贝即可）。
+# 启用方式：
+#   1. 本机需先安装 Docker
+#   2. 在 mysql/ 目录执行：docker compose up -d
+#   3. 首次启动自动执行 init/001_schema.sql 建库建表（草稿）
+# 迁移 Linux 服务器：
+#   1. 拷贝整个 mysql/ 目录到服务器
+#   2. sudo chown -R 999:999 go2data（MySQL 容器内用户 uid=999，否则无法写数据目录）
+#   3. docker compose up -d
+# 之后把 lib/repo/store.ts 内存仓储替换为连接查询（见该文件 TODO(MySQL) 注释），
+# 建议环境变量：MYSQL_HOST / MYSQL_PORT / MYSQL_USER / MYSQL_PASSWORD / MYSQL_DATABASE。
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: rosgo2-mysql
+    restart: unless-stopped
+    ports:
+      - "3306:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rosgo2-root-dev}
+      MYSQL_DATABASE: go2
+      MYSQL_USER: go2
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-rosgo2-dev}
+      TZ: Asia/Shanghai
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    volumes:
+      - ./go2data:/var/lib/mysql
+      - ./init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p$$MYSQL_ROOT_PASSWORD"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
