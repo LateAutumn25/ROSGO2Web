@@ -39,6 +39,10 @@ __pycache__/
 /mediamtx.exe
 /test_video.mp4
 
+# MediaMTX 运行时自动生成的自签证书（含私钥，不入库；删除后会自动重建）
+/auto.key
+/auto.crt
+
 # mysql 数据目录（仅保留占位文件，数据文件不入库）
 /mysql/go2data/*
 !/mysql/go2data/.gitkeep
