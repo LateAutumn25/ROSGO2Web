@@ -168,6 +168,9 @@ paths:
 
 改完 `pm2 restart rosgo2-mtx`。
 
+> WebRTC 的 1:1 NAT 地址不用写进 `mediamtx.yml`：`deploy/start-mtx.sh` 启动 MediaMTX 时会从 `.env.local` 的
+> `MEDIAMTX_ICE_HOST`（缺省取 `NEXT_PUBLIC_WHEP_BASE` 的主机名）注入，`git pull` 冲不掉。改完地址 `pm2 restart rosgo2-mtx` 生效。
+
 **② 机器人端推流**（Jetson 硬件编码，H264 无 B 帧，详见看板 /docs「② RTSP 主动推流模式」）：
 
 ```bash
@@ -195,6 +198,7 @@ pm2 restart rosgo2-web rosgo2-mtx
 |---|---|
 | `npm ci` 很慢 | `npm config set registry https://registry.npmmirror.com` 后重跑 install.sh |
 | 检测端推流无画面 | BOX 端须推流到 `rtsp://服务器IP:8554/robot/annotated`（H.264 无 B 帧）并上报 `/api/detection`，见 docs/box-detection-protocol.md |
+| 网页视频「播放中」但全黑 | WebRTC 候选里没有公网 IP：确认 `.env.local` 的 `MEDIAMTX_ICE_HOST`（或 `NEXT_PUBLIC_WHEP_BASE`）是公网地址后 `pm2 restart rosgo2-mtx`；再确认安全组放行 **UDP 8189**。RTSP 拉流正常即推流端无责 |
 | build 报内存不足（OOM） | `NODE_OPTIONS=--max-old-space-size=2048 npm run build` |
 | MediaMTX 下载失败 | `MEDIAMTX_VERSION=v1.11.3 bash deploy/install.sh` 固定版本，或手动下载放到项目根并 `chmod +x mediamtx` |
 | pm2 报找不到 npm | 宝塔 Node.js 版本管理器切回 20.x 再 `pm2 update`；或把 `deploy/ecosystem.config.cjs` 里 `script: "npm"` 改为 npm 绝对路径（`which npm`） |

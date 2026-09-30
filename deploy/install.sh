@@ -103,6 +103,8 @@ if [ ! -f .env.local ]; then
   sed -i "s|^NEXT_PUBLIC_WS_URL=.*|NEXT_PUBLIC_WS_URL=ws://${IP}:3001|" .env.local
   sed -i "s|^WHEP_BASE=.*|WHEP_BASE=http://${IP}:8889|" .env.local
   sed -i "s|^NEXT_PUBLIC_WHEP_BASE=.*|NEXT_PUBLIC_WHEP_BASE=http://${IP}:8889|" .env.local
+  # WebRTC 的 1:1 NAT 地址（deploy/start-mtx.sh 启动 MediaMTX 时注入；留空则回落 NEXT_PUBLIC_WHEP_BASE）
+  sed -i "s|^MEDIAMTX_ICE_HOST=.*|MEDIAMTX_ICE_HOST=${IP}|" .env.local
   # 随机内部密钥
   SECRET=$(python3 -c "import secrets;print(secrets.token_hex(16))")
   sed -i "s|^INTERNAL_SECRET=.*|INTERNAL_SECRET=${SECRET}|" .env.local

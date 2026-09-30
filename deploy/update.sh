@@ -36,7 +36,19 @@ fi
 echo "==> 重启受影响的进程"
 pm2 restart rosgo2-web
 echo "$CHANGED" | grep -qE '^doubaominiv2/' && pm2 restart rosgo2-doubao || true
-echo "$CHANGED" | grep -qE '^mediamtx\.yml' && pm2 restart rosgo2-mtx || true
+
+# MediaMTX：启动方式/配置有变化，或仍停留在旧的「直接跑二进制」定义时，重建进程。
+# 用 delete + start 而不是 restart：restart 沿用 pm2 里存的旧定义与环境变量，
+# 读不到 ecosystem.config.cjs 的改动 —— 首次迁移到 deploy/start-mtx.sh（注入 WebRTC 对外 IP）时必须重建。
+# 注：探测失败只会多重建一次（视频中断约 1 秒），不会漏更新。
+mtx_reload=0
+echo "$CHANGED" | grep -qE '^(mediamtx\.yml|deploy/(ecosystem\.config\.cjs|start-mtx\.sh))$' && mtx_reload=1 || true
+pm2 describe rosgo2-mtx 2>/dev/null | grep -q 'start-mtx\.sh' || mtx_reload=1
+if [ "$mtx_reload" = "1" ]; then
+  echo "==> 重建 MediaMTX 进程（刷新启动脚本与 WebRTC 对外 IP）"
+  pm2 delete rosgo2-mtx >/dev/null 2>&1 || true
+  pm2 start deploy/ecosystem.config.cjs --only rosgo2-mtx
+fi
 # 历史遗留的 rosgo2-yolo 进程清理（YOLO 已迁移至 BOX 端）
 pm2 delete rosgo2-yolo 2>/dev/null || true
 pm2 save

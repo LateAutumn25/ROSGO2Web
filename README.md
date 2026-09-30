@@ -23,7 +23,7 @@ bash deploy/update.sh                           # pull --ff-only + 按变更范�
 
 ### 注意事项
 
-- **`git pull --ff-only` 会被服务器上未提交的本地改动挡住**（git 保护机制）。服务器上唯一有价值的本地改动是 `mediamtx.yml`（`webrtcICEHostNAT1To1IPs: ['47.115.210.5']` 处于激活态，仓库版是注释掉的）。若本次提交涉及它：先 `\cp mediamtx.yml /tmp/mediamtx.yml.server` 备份 → `git checkout -- mediamtx.yml` → `bash deploy/update.sh` → `\cp /tmp/mediamtx.yml.server mediamtx.yml`；其余文件（README、docs、openapi.json 等）的本地改动直接 `git checkout -- <文件>` 丢弃即可。
+- **服务器上不再需要保留 `mediamtx.yml` 的本地改动**：WebRTC 的 1:1 NAT 地址（原先是手动取消注释的 `webrtcICEHostNAT1To1IPs: ['47.115.210.5']`）改由 [deploy/start-mtx.sh](deploy/start-mtx.sh) 每次启动 MediaMTX 时从 `.env.local` 的 `MEDIAMTX_ICE_HOST` 注入（环境变量优先于 yml），`git pull` 冲不掉。服务器上若还留着旧的注释改动，`git checkout -- mediamtx.yml` 丢弃即可（不丢也无碍，env 会覆盖）。**`git pull --ff-only` 仍会被其他未提交的本地改动挡住**（README、docs、openapi.json 等），同样 `git checkout -- <文件>` 丢弃。
 - **服务器 IP/端口配置在 `.env.local`**（被 .gitignore 保护，pull 永不覆盖）。修改了 `NEXT_PUBLIC_*` 后必须重新 `npm run build` 才生效（update.sh 在代码变更时自动构建）。
 - **WS 中枢和网页同属 `rosgo2-web` 进程**（`npm run start` = next start + tsx 中枢），update.sh 无条件重启它，中枢代码改动自动生效，无需额外操作。
 - **doubao 的 Python 依赖在项目 `.venv` 里，与 git 无关**。若重装/重建过 .venv 导致崩溃（日志报 `ModuleNotFoundError`），在服务器上手动补装：
@@ -100,7 +100,7 @@ npm run fake-robot
 | `NEXT_PUBLIC_WHEP_BASE` | `http://127.0.0.1:8889` | `http://47.115.210.5:8889` |
 | `MOCK_DOUBAO` | `0`（本地已填真实 API Key） | `1`（服务器无 Key 走模拟） |
 
-[mediamtx.yml](mediamtx.yml) 中 `webrtcICEHostNAT1To1IPs` 在服务器部署时需取消注释（公网 IP 的 NAT 映射，本地无效）。
+视频的 WebRTC 公网地址（1:1 NAT）来自 `.env.local` 的 `MEDIAMTX_ICE_HOST`，留空则自动取 `NEXT_PUBLIC_WHEP_BASE` 的主机名，由 [deploy/start-mtx.sh](deploy/start-mtx.sh) 启动 MediaMTX 时注入 —— 服务器部署**不用**改 [mediamtx.yml](mediamtx.yml)（那行是给手动运行 `./mediamtx mediamtx.yml` 留的）。改完地址后 `pm2 restart rosgo2-mtx` 生效。
 
 ### 机器人对接相关变量
 
@@ -230,7 +230,12 @@ npm run doubao    # 或 python doubaominiv2/agent.py
 
 **看板能打开但状态灯不绿？** 检查 3001 端口是否被防火墙拦截（机器人 / 局域网访问需放行）；浏览器控制台看 WS 是否报 403（Origin 校验，配置 `WS_ALLOWED_ORIGINS`）。
 
-**视频黑屏 / 一直「等待视频流」？** 依次检查：① RTSP 源是否可拉流（`ffplay rtsp://...` 验证）；② 编码是否 H264 无 B 帧（MediaMTX 不转码）；③ 防火墙是否放行 8889；④ `NEXT_PUBLIC_WHEP_BASE` 与 `WHEP_BASE` 是否指向 MediaMTX。
+**视频黑屏 / 一直「等待视频流」？** 先看画面左上角角标：
+
+- **「播放中」但画面全黑** → WebRTC 建连了但收不到媒体，绝大多数是服务器没把公网 IP 作为 ICE 候选广播出去（`.env.local` 的 `MEDIAMTX_ICE_HOST` / `NEXT_PUBLIC_WHEP_BASE` 不是公网地址，或改完没 `pm2 restart rosgo2-mtx`）。此时 RTSP 是正常的：`ffmpeg -rtsp_transport tcp -i rtsp://<主机>:8554/<path> -frames:v 1 x.jpg` 能出画面即证明推流端无责。可直接验证候选：`curl -s -X POST -H 'Content-Type: application/sdp' --data-binary @offer.sdp http://<主机>:8889/<path>/whep | grep candidate`，answer 里应含公网 IP。
+- **一直「等待视频流」** → 该路径没有推流方，或 MediaMTX 判定未就绪。
+
+其余依次检查：① RTSP 源是否可拉流（`ffplay rtsp://...` 验证）；② 编码是否 H264 无 B 帧（MediaMTX 不转码）；③ 防火墙是否放行 8889（TCP 信令）与 8189（UDP 媒体，易漏）；④ `NEXT_PUBLIC_WHEP_BASE` 与 `WHEP_BASE` 是否指向 MediaMTX。
 
 **用其他设备（手机/平板）访问？** 把 `.env.local` 中 `NEXT_PUBLIC_WS_URL`、`NEXT_PUBLIC_WHEP_BASE`、`WHEP_BASE` 的 `localhost` 改为服务器局域网 IP，`WS_ALLOWED_ORIGINS` 加入对应页面来源，`mediamtx.yml` 的 `webrtcAllowOrigins` 同步收敛。
 
@@ -258,11 +263,12 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -r doubaominiv2/requirements.txt
 
 # 3. 豆包 key：cp doubaominiv2/.env.example doubaominiv2/.env 并填入
-# 4. MediaMTX：下载 Linux 二进制 → ./mediamtx mediamtx.yml（取消注释 webrtcICEHostNAT1To1IPs）
+# 4. MediaMTX：下载 Linux 二进制放到项目根 → 交给 pm2 启动
+#    （deploy/start-mtx.sh 会按 .env.local 的 MEDIAMTX_ICE_HOST 注入 WebRTC 对外 IP，无需改 mediamtx.yml）
 # 5. pm2 守护：rosgo2-web（npm run start）/ rosgo2-doubao / rosgo2-mtx，pm2 save && pm2 startup
 ```
 
-**防火墙**：放行 3000（Web）、3001（机器人 WS）、8554（RTSP，含 BOX 端标注流推流入口）、8889（WebRTC）。
+**防火墙**：放行 3000（Web）、3001（机器人 WS）、8554（RTSP，含 BOX 端标注流推流入口）、8889（WebRTC 信令）、8189（WebRTC 媒体，**UDP**，易漏）。
 
 **注意事项**：
 - `NEXT_PUBLIC_*` 变量在 `npm run build` 时内联进前端产物，改 IP 后必须重新 build

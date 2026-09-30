@@ -38,11 +38,12 @@ module.exports = {
       env: { PYTHONUTF8: "1", PYTHONUNBUFFERED: "1" },
     },
     {
+      // 经包装脚本启动：每次启动都从 .env.local 注入 WebRTC 对外 IP
+      // （环境变量 MTX_WEBRTCICEHOSTNAT1To1IPs），见 deploy/start-mtx.sh
       name: "rosgo2-mtx",
-      script: path.join(ROOT, "mediamtx"),
-      args: "mediamtx.yml",
+      script: path.join(ROOT, "deploy", "start-mtx.sh"),
+      interpreter: "bash",
       cwd: ROOT,
-      interpreter: "none",
       autorestart: true,
       max_restarts: 5,
       restart_delay: 3000,
