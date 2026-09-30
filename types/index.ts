@@ -2,7 +2,7 @@
  * 共享类型定义 —— Next.js 前端/API 与 WS 中枢共同使用。
  * 传感器与命令的 zod schema 见 ./schemas.ts（同时是机器人端对接文档的依据）。
  */
-import type { ControlCommand, DetectionData, SensorData } from "./schemas";
+import type { AlarmResult, ControlCommand, DetectionData, SensorData } from "./schemas";
 
 export * from "./schemas";
 
@@ -40,6 +40,13 @@ export interface DetectionRecord {
   receivedAt: number; // 服务器收到时间 ms
 }
 
+// ─── 告警记录（豆包分析结果，POST /api/alarm/ingest 上报 → 广播弹窗）──
+
+export interface AlarmRecord {
+  result: AlarmResult;
+  receivedAt: number; // 服务器收到时间 ms（弹窗新鲜度判定用）
+}
+
 // ─── 日志 ──────────────────────────────────────────────────────────
 
 export interface LogEntry {
@@ -74,6 +81,7 @@ export interface DashboardWelcomeMsg {
   lastSensorAt: number | null;
   stream: StreamInfo | null;
   detection: DetectionRecord | null; // 最新 BOX 检测（WS 重连自愈）
+  alarm: AlarmRecord | null; // 最新告警（含 receivedAt，前端按新鲜度决定是否弹窗补报）
   commands: CommandEvent[]; // 新 → 旧
   logs: LogEntry[];
 }
@@ -87,6 +95,12 @@ export interface SnapshotMsg {
 export interface DetectionMsg {
   type: "detection";
   data: DetectionData;
+  receivedAt: number;
+}
+
+export interface AlarmMsg {
+  type: "alarm";
+  result: AlarmResult;
   receivedAt: number;
 }
 
@@ -120,6 +134,7 @@ export type DashboardMsg =
   | DashboardWelcomeMsg
   | SnapshotMsg
   | DetectionMsg
+  | AlarmMsg
   | RobotStatusMsg
   | CommandEventMsg
   | LogMsg

@@ -5,27 +5,15 @@
  * 数据来自豆包智能体对检测端抓帧的多模态分析（/api/alarm/latest）。
  */
 import type { AlarmResult } from "@/types";
-
-const LEVEL_STYLE: Record<AlarmResult["alert_level"], { badge: string; led: string; label: string }> = {
-  绿: { badge: "border-ok/40 bg-ok/10 text-ok", led: "led-ok", label: "绿 · 正常" },
-  黄: { badge: "border-warn/40 bg-warn/10 text-warn", led: "led-warn", label: "黄 · 注意" },
-  红: { badge: "border-critical/40 bg-critical/10 text-critical", led: "led-critical", label: "红 · 危险" },
-  紫: { badge: "border-violet/40 bg-violet/10 text-violet", led: "led-violet", label: "紫 · 极端危险" },
-};
-
-/** 建议操作中的报警电话（110/119/120）高亮 */
-function highlightPhones(text: string) {
-  const parts = text.split(/(110|119|120)/g);
-  return parts.map((part, i) =>
-    /^(110|119|120)$/.test(part) ? (
-      <span key={i} className="num font-semibold text-accent">
-        {part}
-      </span>
-    ) : (
-      <span key={i}>{part}</span>
-    )
-  );
-}
+import {
+  LEVEL_CHIP,
+  LEVEL_CHIP_FALLBACK,
+  LEVEL_LABEL,
+  LEVEL_LABEL_FALLBACK,
+  LEVEL_LED,
+  LEVEL_LED_FALLBACK,
+} from "@/lib/alertLevels";
+import { HighlightPhones } from "./HighlightPhones";
 
 export function AlarmResultPanel({
   result,
@@ -34,8 +22,14 @@ export function AlarmResultPanel({
   result: AlarmResult | null;
   error: string | null;
 }) {
-  // 兜底：alert_level 若为已知值之外（数据异常）则不取样式，展示中性徽章而非崩溃
-  const style = result ? (LEVEL_STYLE[result.alert_level] ?? null) : null;
+  // 兜底：alert_level 若为已知值之外（数据异常）则取中性样式，展示中性徽章而非崩溃
+  const style = result
+    ? {
+        badge: LEVEL_CHIP[result.alert_level] ?? LEVEL_CHIP_FALLBACK,
+        led: LEVEL_LED[result.alert_level] ?? LEVEL_LED_FALLBACK,
+        label: LEVEL_LABEL[result.alert_level] ?? LEVEL_LABEL_FALLBACK,
+      }
+    : null;
 
   return (
     <section className="panel bg-surface border border-border rounded-lg p-4 flex flex-col gap-3">
@@ -78,7 +72,9 @@ export function AlarmResultPanel({
             </div>
             <div className="rounded-md border border-border bg-surface-2/40 p-3">
               <h3 className="mb-1 text-xs font-semibold text-ink-muted tracking-wide">建议操作</h3>
-              <p className="text-sm text-ink leading-6">{highlightPhones(result.suggestion ?? "")}</p>
+              <p className="text-sm text-ink leading-6">
+                <HighlightPhones text={result.suggestion ?? ""} />
+              </p>
             </div>
           </div>
         </div>

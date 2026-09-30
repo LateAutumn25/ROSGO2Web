@@ -4,6 +4,7 @@
  */
 import { WebSocket } from "ws";
 import type {
+  AlarmRecord,
   CommandEvent,
   ControlCommand,
   DashboardWelcomeMsg,
@@ -45,6 +46,7 @@ export function buildDashboardWelcome(p: {
   lastSensorAt: number | null;
   stream: StreamInfo | null;
   detection: DetectionRecord | null;
+  alarm: AlarmRecord | null;
   commands: CommandEvent[];
   logs: LogEntry[];
 }): DashboardWelcomeMsg {
@@ -57,6 +59,10 @@ export function buildSnapshotMsg(record: SensorRecord) {
 
 export function buildDetectionMsg(record: DetectionRecord) {
   return { type: "detection" as const, data: record.data, receivedAt: record.receivedAt };
+}
+
+export function buildAlarmMsg(record: AlarmRecord) {
+  return { type: "alarm" as const, result: record.result, receivedAt: record.receivedAt };
 }
 
 export function buildRobotStatusMsg(p: {

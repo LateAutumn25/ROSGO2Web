@@ -62,11 +62,15 @@ function clampInt(raw: string | null, min: number, max: number, fallback: number
   return Math.min(max, Math.max(min, Math.trunc(n)));
 }
 
-/** GET /api/datacenter —— 数据列表（筛选 + 分页）
- *  ?type=all|image|video（默认 all）
- *  &year=&month=&day= 采集时间（年/月/日，缺省不筛）
- *  &device= &map= 设备名称/地图名称（精确匹配）
- *  &page=1 &pageSize=12
+/** GET /api/datacenter —— 数据列表（筛选 + 分页）/ 单条定位
+ *  列表模式：?type=all|image|video（默认 all）
+ *   &year=&month=&day= 采集时间（年/月/日，缺省不筛）
+ *   &device= &map= 设备名称/地图名称（精确匹配）
+ *   &page=1 &pageSize=12
+ *  定位模式（告警弹窗「查看告警详情」跳转用）：?id=<条目id> → {item, index, total}
+ *   index = 该条在未隐藏全量列表（无筛选）中的序号，前端据此计算页码并高亮；
+ *   带 id 时忽略其余筛选参数。TODO(MySQL)：SELECT COUNT(*) FROM data_items
+ *   WHERE is_deleted=0 AND captured_at > ? 同理。
  */
 export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams;
@@ -82,6 +86,19 @@ export async function GET(request: NextRequest) {
   // 数据源：豆包告警历史（新 → 旧，doubao 服务封顶 50 条）
   const history = await readJsonSafe<AlarmResult[]>(HISTORY_RESULT_PATH, []);
   let items = history.map(toDataItem).filter((it) => !isDataHidden(it.id));
+
+  // 定位模式：?id= 返回单条及其在未隐藏全量列表中的序号
+  const id = sp.get("id");
+  if (id) {
+    const idx = items.findIndex((it) => it.id === id);
+    if (idx < 0) {
+      return NextResponse.json(
+        { error: "data_not_found", message: "该告警记录已不在数据中心（可能已被删除或超出历史保留条数）" },
+        { status: 404 }
+      );
+    }
+    return NextResponse.json({ item: items[idx], index: idx, total: items.length });
+  }
 
   if (type === "image") items = items.filter((it) => it.type === "image");
   else if (type === "video") items = items.filter((it) => it.type === "video");

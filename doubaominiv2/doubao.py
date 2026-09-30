@@ -12,7 +12,13 @@ import time
 
 import requests
 
-from config import DOUBAO_API_KEY, DOUBAO_BASE_URL, DOUBAO_MODEL, MOCK_DOUBAO
+from config import (
+    DOUBAO_API_KEY,
+    DOUBAO_BASE_URL,
+    DOUBAO_MODEL,
+    MOCK_DOUBAO,
+    MOCK_DOUBAO_LEVEL,
+)
 
 # ─── 提示词：要求严格输出 JSON ──────────────────────────────────────
 
@@ -156,8 +162,12 @@ _MOCK_SCENES = {
 
 def mock_analyze() -> dict:
     global _MOCK_COUNTER
-    levels = ["绿", "黄", "红", "紫"]
-    level = levels[_MOCK_COUNTER % len(levels)]
-    _MOCK_COUNTER += 1
+    if MOCK_DOUBAO_LEVEL in _MOCK_SCENES:
+        # 环境变量强制指定等级（联调弹窗四色用），不轮换
+        level = MOCK_DOUBAO_LEVEL
+    else:
+        levels = ["绿", "黄", "红", "紫"]
+        level = levels[_MOCK_COUNTER % len(levels)]
+        _MOCK_COUNTER += 1
     description, suggestion = _MOCK_SCENES[level]
     return {"alert_level": level, "description": description, "suggestion": suggestion}

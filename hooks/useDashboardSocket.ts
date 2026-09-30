@@ -6,6 +6,7 @@
  */
 import { useEffect, useState } from "react";
 import type {
+  AlarmRecord,
   CommandEvent,
   DashboardMsg,
   DetectionRecord,
@@ -22,6 +23,7 @@ export interface DashboardState {
   lastSensorAt: number | null;
   sensor: SensorRecord | null;
   detection: DetectionRecord | null;
+  alarm: AlarmRecord | null;
   commands: CommandEvent[];
   stream: StreamInfo | null;
   logs: LogEntry[];
@@ -35,6 +37,7 @@ const initialState: DashboardState = {
   lastSensorAt: null,
   sensor: null,
   detection: null,
+  alarm: null,
   commands: [],
   stream: null,
   logs: [],
@@ -51,6 +54,8 @@ function reduce(s: DashboardState, msg: DashboardMsg): DashboardState {
         lastSensorAt: msg.lastSensorAt,
         stream: msg.stream,
         detection: msg.detection ?? null,
+        // ?? null 兼容老中枢（未升级时不下发 alarm 字段）
+        alarm: msg.alarm ?? null,
         commands: msg.commands,
         logs: msg.logs.slice(-200),
       };
@@ -64,6 +69,11 @@ function reduce(s: DashboardState, msg: DashboardMsg): DashboardState {
       return {
         ...s,
         detection: { data: msg.data, receivedAt: msg.receivedAt },
+      };
+    case "alarm":
+      return {
+        ...s,
+        alarm: { result: msg.result, receivedAt: msg.receivedAt },
       };
     case "robotStatus":
       return {
@@ -83,6 +93,13 @@ function reduce(s: DashboardState, msg: DashboardMsg): DashboardState {
       return { ...s, logs: [...s.logs, msg].slice(-200) };
     case "stream":
       return { ...s, stream: msg.stream };
+    default: {
+      // 运行时兜底：老中枢广播未知消息类型时保持原状态不崩；
+      // never 断言保留 TS 穷尽性检查（DashboardMsg 新增成员时此处编译报错）。
+      const _exhaustive: never = msg;
+      void _exhaustive;
+      return s;
+    }
   }
 }
 

@@ -13,12 +13,14 @@ import { timingSafeEqual } from "node:crypto";
 import { WebSocketServer, WebSocket } from "ws";
 import {
   ACK_STATUS_MAP,
+  alarmResultSchema,
   controlCommandSchema,
   detectionSchema,
   robotMsgSchema,
   sensorSchema,
 } from "../types";
 import type {
+  AlarmRecord,
   CommandEvent,
   DashboardMsg,
   DetectionRecord,
@@ -30,6 +32,7 @@ import {
   commandList,
   hubEvents,
   pushLog,
+  recordAlarm,
   recordCommandEvent,
   recordDetection,
   recordSensor,
@@ -38,6 +41,7 @@ import {
 } from "./store";
 import {
   PROTOCOL_VERSION,
+  buildAlarmMsg,
   buildCommandEventMsg,
   buildDashboardWelcome,
   buildDetectionMsg,
@@ -331,6 +335,7 @@ function handleDashboardConnection(ws: WebSocket) {
       lastSensorAt: state.sensor?.receivedAt ?? null,
       stream: state.stream,
       detection: state.detection,
+      alarm: state.alarm,
       commands: commandList(),
       logs: state.logs,
     })
@@ -343,6 +348,9 @@ hubEvents.on("snapshot", (record: SensorRecord) => {
 });
 hubEvents.on("detection", (record: DetectionRecord) => {
   broadcastDashboard(buildDetectionMsg(record));
+});
+hubEvents.on("alarm", (record: AlarmRecord) => {
+  broadcastDashboard(buildAlarmMsg(record));
 });
 hubEvents.on("commandEvent", (event: CommandEvent) => {
   broadcastDashboard(buildCommandEventMsg(event));
@@ -403,7 +411,7 @@ const server = http.createServer(async (req, res) => {
     switch (`${req.method} ${path}`) {
       case "POST /internal/broadcast": {
         const body = (await readJson(req)) as {
-          message?: { type?: string; data?: unknown; receivedAt?: number };
+          message?: { type?: string; data?: unknown; result?: unknown; receivedAt?: number };
         };
         if (body.message?.type === "snapshot" && body.message.data) {
           const parsed = sensorSchema.safeParse(body.message.data);
@@ -425,6 +433,17 @@ const server = http.createServer(async (req, res) => {
             });
           }
           recordDetection(parsed.data, body.message.receivedAt ?? Date.now());
+          return json(res, 200, { ok: true, robotOnline: state.robot.online });
+        }
+        if (body.message?.type === "alarm" && body.message.result) {
+          const parsed = alarmResultSchema.safeParse(body.message.result);
+          if (!parsed.success) {
+            return json(res, 400, {
+              error: "invalid_alarm_data",
+              details: zodDetails(parsed.error.issues),
+            });
+          }
+          recordAlarm(parsed.data, body.message.receivedAt ?? Date.now());
           return json(res, 200, { ok: true, robotOnline: state.robot.online });
         }
         return json(res, 400, { error: "unsupported_message" });

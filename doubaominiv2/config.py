@@ -45,3 +45,14 @@ POLL_INTERVAL = float(os.getenv("DOUBAO_POLL_INTERVAL", "2"))
 
 # 过期截图清理天数（0 表示不清理）
 SNAPSHOT_RETENTION_DAYS = float(os.getenv("DOUBAO_SNAPSHOT_RETENTION_DAYS", "7"))
+
+# ─── 告警推送（分析完成 → Next /api/alarm/ingest → 中枢广播 → 全站弹窗）──
+# best-effort：推送失败不影响 results/*.json 落盘与轮询展示
+ALARM_PUSH_URL = os.getenv("ALARM_PUSH_URL", "http://127.0.0.1:3000/api/alarm/ingest")
+ALARM_PUSH_ENABLED = os.getenv("ALARM_PUSH_ENABLED", "1") == "1"
+# 截图年龄超过该秒数只落盘不推送（防智能体首启把 yolo/image/ 积压旧图推成弹窗风暴；0 = 不限制）
+ALARM_PUSH_MAX_AGE_SEC = float(os.getenv("ALARM_PUSH_MAX_AGE_SEC", "120"))
+ALARM_PUSH_TIMEOUT_SEC = float(os.getenv("ALARM_PUSH_TIMEOUT_SEC", "3"))
+
+# 可选：mock 模式强制指定等级（绿/黄/红/紫），便于验证弹窗四色；留空则按原逻辑轮换
+MOCK_DOUBAO_LEVEL = os.getenv("MOCK_DOUBAO_LEVEL", "")

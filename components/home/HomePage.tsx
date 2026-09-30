@@ -6,7 +6,7 @@
  *   3. 设备列表 / 地图列表（「+ 新增」录入，数据来源数据库，当前内存仓储）
  *   4. 在线设备 / 作业中设备（心跳 + RTSP 推流判定，无则自动为空）
  */
-import { useDashboardSocket } from "@/hooks/useDashboardSocket";
+import { useDashboardState } from "@/hooks/useDashboardState";
 import { useDevices } from "@/hooks/useDevices";
 import { useMaps } from "@/hooks/useMaps";
 import { StatCard } from "./StatCard";
@@ -20,7 +20,7 @@ function icon(path: React.ReactNode) {
 }
 
 export function HomePage() {
-  const state = useDashboardSocket();
+  const state = useDashboardState();
   const { items: devices, refresh: refreshDevices } = useDevices();
   const { items: maps, refresh: refreshMaps } = useMaps();
 

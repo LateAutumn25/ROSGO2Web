@@ -5,6 +5,8 @@
 import { EventEmitter } from "node:events";
 import type { WebSocket } from "ws";
 import type {
+  AlarmRecord,
+  AlarmResult,
   CommandEvent,
   DetectionData,
   DetectionRecord,
@@ -30,6 +32,7 @@ export const state = {
   sensor: null as SensorRecord | null,
   sensorHistory: [] as SensorRecord[],
   detection: null as DetectionRecord | null,
+  alarm: null as AlarmRecord | null,
   commands: new Map<string, CommandEvent>(),
   commandOrder: [] as string[], // 新的在前
   robot: {
@@ -71,6 +74,16 @@ export function recordDetection(data: DetectionData, receivedAt: number) {
       if (state.detection) hubEvents.emit("detection", state.detection);
     }, DETECTION_THROTTLE_MS);
   }
+}
+
+/**
+ * 记录告警（豆包分析结果）。告警是离散事件：不节流、不合并，收到即广播
+ * （与 detection 的 100ms 节流刻意不同——节流会合并丢弃中间的告警）。
+ */
+export function recordAlarm(result: AlarmResult, receivedAt: number) {
+  const record: AlarmRecord = { result, receivedAt };
+  state.alarm = record; // 总是存最新（welcome 下发做重连自愈）
+  hubEvents.emit("alarm", record);
 }
 
 export function recordCommandEvent(event: CommandEvent) {

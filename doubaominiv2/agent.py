@@ -14,8 +14,14 @@ import re
 import time
 from datetime import datetime
 
+import requests
+
 import doubao
 from config import (
+    ALARM_PUSH_ENABLED,
+    ALARM_PUSH_MAX_AGE_SEC,
+    ALARM_PUSH_TIMEOUT_SEC,
+    ALARM_PUSH_URL,
     HISTORY_FILE,
     HISTORY_LIMIT,
     IMAGE_DIR,
@@ -45,6 +51,40 @@ def write_atomic(path, obj):
     os.replace(tmp, path)
 
 
+def push_alarm(result: dict, image_age_sec: float, push_state: dict) -> None:
+    """把分析结果推送给 Next /api/alarm/ingest（best-effort，失败不影响落盘）。
+
+    image_age_sec: 截图年龄（秒）。超过 ALARM_PUSH_MAX_AGE_SEC 只落盘不推送 ——
+    智能体首启时 yolo/image/ 可能积压大量旧图，若全部推送会形成弹窗风暴。
+    push_state: 连续失败日志去重状态（{"failed": bool}），Next 未启动时避免每 2 秒刷屏。
+    """
+    if not ALARM_PUSH_ENABLED:
+        return
+    if ALARM_PUSH_MAX_AGE_SEC > 0 and image_age_sec > ALARM_PUSH_MAX_AGE_SEC:
+        print(
+            f"[doubao] 跳过推送（截图已过期 {image_age_sec:.0f}s "
+            f"> {ALARM_PUSH_MAX_AGE_SEC:.0f}s，只落盘）: {result.get('image')}"
+        )
+        return
+    for attempt in range(2):  # 失败重试一次（间隔 1s）后放弃，不阻塞轮询循环
+        try:
+            resp = requests.post(ALARM_PUSH_URL, json=result, timeout=ALARM_PUSH_TIMEOUT_SEC)
+            if resp.status_code == 200:
+                if push_state.get("failed"):
+                    print("[doubao] 告警推送已恢复")
+                push_state["failed"] = False
+                print(f"[doubao] 已推送告警（等级 {result['alert_level']}）: {result.get('image')}")
+                return
+            raise RuntimeError(f"HTTP {resp.status_code}")
+        except Exception as e:
+            if attempt == 0:
+                time.sleep(1)
+                continue
+            if not push_state.get("failed"):
+                print(f"[doubao] 告警推送失败（Next 服务不可达？）: {e}")
+            push_state["failed"] = True
+
+
 def cleanup_old_images():
     if SNAPSHOT_RETENTION_DAYS <= 0 or not IMAGE_DIR.is_dir():
         return
@@ -66,6 +106,8 @@ def main():
     processed = {item.get("image") for item in history if isinstance(item, dict)}
     # 连续失败计数：防坏图反复冲击豆包 API（失败 3 轮后跳过，重启后重置）
     failures: dict[str, int] = {}
+    # 告警推送失败日志去重状态（见 push_alarm）
+    push_state: dict[str, bool] = {}
 
     if doubao.MOCK_DOUBAO or not doubao.DOUBAO_API_KEY:
         print("[doubao] 未配置 DOUBAO_API_KEY，使用 mock 分析模式（等级轮换）")
@@ -96,10 +138,11 @@ def main():
                         failures[name] = failures.get(name, 0) + 1
                         continue  # 未写入 processed，下轮重试；连续 3 轮失败则跳过
 
+                    image_mtime = path.stat().st_mtime
                     result["image"] = name
-                    result["created_at"] = datetime.fromtimestamp(
-                        path.stat().st_mtime
-                    ).strftime("%Y-%m-%d %H:%M:%S")
+                    result["created_at"] = datetime.fromtimestamp(image_mtime).strftime(
+                        "%Y-%m-%d %H:%M:%S"
+                    )
                     result["analyzed_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
                     write_atomic(LATEST_FILE, result)
@@ -107,6 +150,9 @@ def main():
                         h for h in history if h.get("image") != name
                     ][: HISTORY_LIMIT - 1]
                     write_atomic(HISTORY_FILE, history)
+
+                    # 先落盘再推送（弹窗「查看告警详情」依赖 history.json 已有该条）
+                    push_alarm(result, time.time() - image_mtime, push_state)
 
                     processed.add(name)
                     failures.pop(name, None)

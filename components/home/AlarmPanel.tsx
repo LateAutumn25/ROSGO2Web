@@ -12,6 +12,7 @@ import { usePolling } from "@/hooks/usePolling";
 import type { DetectionRecord } from "@/types";
 import { AlarmVideo } from "@/components/alarm/AlarmVideo";
 import { AlarmResultPanel } from "@/components/alarm/AlarmResultPanel";
+import { subscribeLiveExpand, takePendingLiveExpand } from "@/lib/uiIntent";
 
 const POLL_REFRESH_MS = 3000; // 豆包最新分析轮询间隔
 const SNAPSHOT_REFRESH_MS = 10000; // 抓帧画面窗口刷新间隔（与检测端抓帧节流一致）
@@ -53,6 +54,13 @@ export function AlarmPanel({
 
   // 实时画面（BOX 标注视频 + 抓帧）折叠状态：默认折叠，点击展开
   const [showLive, setShowLive] = useState(false);
+
+  // 告警弹窗「查看实时画面」意图：展开实时画面（补领挂载前请求 + 订阅后续，可重复触发）
+  useEffect(() => {
+    const off = subscribeLiveExpand(() => setShowLive(true));
+    if (takePendingLiveExpand()) setShowLive(true);
+    return off;
+  }, []);
 
   return (
     <section className="panel bg-surface border border-border rounded-lg p-4 flex flex-col gap-3">

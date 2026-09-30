@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ControlCommand } from "@/types";
-import { useDashboardSocket } from "@/hooks/useDashboardSocket";
+import { useDashboardState } from "@/hooks/useDashboardState";
 import { useDevices } from "@/hooks/useDevices";
 import { StatusBar } from "@/components/dashboard/StatusBar";
 import { VideoPanel } from "@/components/dashboard/VideoPanel";
@@ -19,7 +19,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { SidePanel } from "@/components/ui/SidePanel";
 
 export function ControlCenter() {
-  const state = useDashboardSocket();
+  const state = useDashboardState();
   const { items: devices } = useDevices();
   const [toast, setToast] = useState<{ kind: "error" | "info"; text: string } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
