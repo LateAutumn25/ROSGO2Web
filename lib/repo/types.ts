@@ -1,7 +1,7 @@
 /**
  * 平台数据模型（前端页面与 API 路由共享，客户端可安全 import）。
  *
- * 数据库尚未搭建：当前数据由 lib/repo/store.ts 内存仓储暂存（全部初始为空），
+ * 数据库尚未搭建：当前数据由 lib/repo/store.ts 文件持久化仓储暂存（全部初始为空），
  * 页面通过 /api/devices、/api/maps、/api/datacenter 读写，预留数据库接口。
  * MySQL 建成后（见 mysql/init/001_schema.sql），仓储层替换为 SQL 查询，
  * 本文件类型与建表字段保持一致即可，前端无需改动。

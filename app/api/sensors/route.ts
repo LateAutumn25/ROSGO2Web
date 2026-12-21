@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { formatIssues, sensorSchema } from "@/types";
-import { HubUnreachableError, hubFetch } from "@/lib/hubClient";
+import { hubFetch } from "@/lib/hubClient";
+import { hubFailureResponse } from "@/lib/apiErrors";
 
 export const dynamic = "force-dynamic";
 
@@ -36,12 +37,8 @@ export async function POST(request: NextRequest) {
     });
     return NextResponse.json({ ok: true, receivedAt, robotOnline: res.data.robotOnline });
   } catch (err) {
-    if (err instanceof HubUnreachableError) {
-      return NextResponse.json(
-        { error: "hub_unreachable", message: "中枢服务不可用，请确认 ws 中枢已启动" },
-        { status: 503 }
-      );
-    }
+    const failure = hubFailureResponse(err);
+    if (failure) return failure;
     throw err;
   }
 }
@@ -52,12 +49,8 @@ export async function GET() {
     const res = await hubFetch<{ data: unknown; receivedAt: number | null }>("/internal/sensor");
     return NextResponse.json(res.data);
   } catch (err) {
-    if (err instanceof HubUnreachableError) {
-      return NextResponse.json(
-        { error: "hub_unreachable", message: "中枢服务不可用，请确认 ws 中枢已启动" },
-        { status: 503 }
-      );
-    }
+    const failure = hubFailureResponse(err);
+    if (failure) return failure;
     throw err;
   }
 }

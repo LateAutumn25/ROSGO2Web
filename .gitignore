@@ -1,6 +1,9 @@
 # dependencies
 /node_modules
 /.npm-cache
+
+# 设备/地图/数据中心隐藏状态的文件持久化目录（未接入 MySQL 前）
+/.data/
 /.pnp
 .pnp.*
 

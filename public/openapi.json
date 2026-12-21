@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "ROSGO2Web API",
-    "version": "1.0.0",
-    "description": "宇树 Go2 / Go2 Air 机器狗 Web 控制看板 REST API。\n\n**三大接口**：传感器上报（机器人 → 服务器）、控制命令（客户端 → 服务器 → 机器人）、状态/视频流查询。\n\n**多端对接（同一套接口）**：机器狗侧用 HTTP 上报传感器、经 WebSocket 订阅命令；**Web 看板与移动端 App** 用 REST 提交控制命令、经 WebSocket 接收遥测推送（电池 / IMU xyz / 时间戳等）。\n\n**控制命令的推送通道**：浏览器 / 移动端 App 提交的命令经服务器通过 **WebSocket**（`/ws/robot`，机器狗订阅）下发，本规范只覆盖 HTTP 接口；WebSocket 协议（hello / heartbeat / ack 状态机）见 README「机器人端对接文档」，也可参考 `x-websocket-endpoints` 扩展字段。\n\n**视频协议**：视频桥接由外部 MediaMTX 完成，本服务只管理它（`GET /api/stream` 查地址、`POST /api/stream/source` 改源）。RTSP 拉流 / WebRTC（WHEP/WHIP）信令 / MediaMTX Control API 的完整细节见 **`x-video-protocols`** 扩展字段。\n\n**错误响应统一格式**：`{ \"error\": \"错误码\", \"message\": \"中文说明\", \"details\": [\"字段级中文错误\"] }`（details 仅校验失败时出现）。\n\n**坐标系（宇树车体系）**：vx 前进为正、vy 左移为正、wz 逆时针为正（rad/s）；`move.duration = 0` 表示持续执行，直到收到下一条 move / stop / estop。"
+    "version": "1.1.0",
+    "description": "宇树 Go2 / Go2 Air 机器狗 Web 控制看板 REST API。\n\n**范围**：传感器上报、控制命令、系统状态、视频流管理、BOX 检测/告警、豆包智能体聊天，以及设备/地图/数据中心管理。\n\n**多端对接**：机器狗侧用 HTTP 上报传感器、经 WebSocket `/ws/robot` 订阅命令；Web 看板使用 REST 和 `/ws/dashboard`；移动端 App 可复用 REST 接口。\n\n**WebSocket**：`x-websocket-endpoints` 说明 `/ws/robot` 与 `/ws/dashboard`；完整机器人命令、心跳、ACK 与视频协议见机器人端对接文档。\n\n**视频协议**：视频桥接由外部 MediaMTX 完成；RTSP / WHEP / WHIP 信令、端口、Control API 说明见 `x-video-protocols`。\n\n**错误格式**：`{ \"error\": \"错误码\", \"message\": \"中文说明\", \"details\": [\"字段级中文错误\"] }`；`message` 通常存在，字段校验错误可能只有 `error` 和 `details`。\n\n**坐标系**：vx 前进为正、vy 左移为正、wz 逆时针为正（rad/s）；`move.duration = 0` 表示持续执行，直到收到下一条 move / stop / estop。\n\n**当前安全状态**：测试阶段未启用用户/API 鉴权（`ROBOT_WS_TOKEN` 当前为空）。请仅部署在受信任网络，或由反向代理/防火墙限制访问。"
   },
   "servers": [
     {
@@ -45,6 +45,18 @@
     {
       "name": "agent",
       "description": "智能体窗口：豆包 miniv2 多模态聊天（服务端代调，API key 不出浏览器）"
+    },
+    {
+      "name": "devices",
+      "description": "设备列表与增删改（文件持久化，MySQL 接口预留）"
+    },
+    {
+      "name": "maps",
+      "description": "地图列表、导入与删除（文件持久化，MySQL 接口预留）"
+    },
+    {
+      "name": "datacenter",
+      "description": "数据中心：告警历史映射、筛选分页、单条定位与软隐藏"
     }
   ],
   "paths": {
@@ -164,6 +176,16 @@
                 }
               }
             }
+          },
+          "502": {
+            "description": "WS 中枢拒绝请求（hub_rejected，如 INTERNAL_SECRET 不一致）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       },
@@ -198,6 +220,16 @@
                 }
               }
             }
+          },
+          "502": {
+            "description": "WS 中枢拒绝请求（hub_rejected，如 INTERNAL_SECRET 不一致）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -209,7 +241,7 @@
         ],
         "operationId": "sendControlCommand",
         "summary": "提交控制命令",
-        "description": "浏览器（或任何 HTTP 客户端）提交控制命令，服务器生成 commandId 并通过 WebSocket 推送给机器狗。机器人离线时返回 409（命令记录为 dropped）。命令生命周期见 CommandEvent。",
+        "description": "浏览器或 HTTP 客户端提交控制命令，服务器生成 commandId 并通过 WebSocket 推送给机器狗。机器人离线时返回 409（命令记录为 dropped）。命令生命周期见 CommandEvent；持续 move(duration=0) 受理后不按终态超时，有限 move 按 duration+15 秒判断终态超时。",
         "requestBody": {
           "required": true,
           "content": {
@@ -319,6 +351,16 @@
                 }
               }
             }
+          },
+          "502": {
+            "description": "WS 中枢拒绝请求（hub_rejected，如 INTERNAL_SECRET 不一致）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       },
@@ -328,7 +370,7 @@
         ],
         "operationId": "getCommandHistory",
         "summary": "查询命令历史",
-        "description": "命令生命周期记录，按时间从新到旧排列（每个 commandId 保留最新状态）。",
+        "description": "命令生命周期记录，新 → 旧；每个 commandId 只保留最新状态，最多 200 条。终态不可被迟到或乱序 ACK 覆盖。",
         "responses": {
           "200": {
             "description": "命令历史",
@@ -383,6 +425,16 @@
                 }
               }
             }
+          },
+          "502": {
+            "description": "WS 中枢拒绝请求（hub_rejected，如 INTERNAL_SECRET 不一致）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -394,7 +446,7 @@
         ],
         "operationId": "getStatus",
         "summary": "查询系统状态",
-        "description": "机器人在线状态、心跳/传感器时间戳、流配置、累计计数。",
+        "description": "机器人在线状态、服务器心跳/传感器时间戳、流配置、内存中保留的传感器与命令计数。",
         "responses": {
           "200": {
             "description": "系统状态",
@@ -434,6 +486,16 @@
                 "example": {
                   "error": "hub_unreachable",
                   "message": "中枢服务不可用，请确认 ws 中枢已启动"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "WS 中枢拒绝请求（hub_rejected，如 INTERNAL_SECRET 不一致）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -479,6 +541,16 @@
                 "example": {
                   "error": "hub_unreachable",
                   "message": "中枢服务不可用，请确认 ws 中枢已启动"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "WS 中枢拒绝请求（hub_rejected，如 INTERNAL_SECRET 不一致）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -565,7 +637,7 @@
             }
           },
           "502": {
-            "description": "MediaMTX 控制 API 不可用（未启动或地址错误）",
+            "description": "MediaMTX Control API 不可用（mediamtx_unreachable），或中枢拒绝请求（hub_rejected）",
             "content": {
               "application/json": {
                 "schema": {
@@ -602,7 +674,7 @@
         ],
         "operationId": "getLatestAlarm",
         "summary": "查询最新告警分析结果",
-        "description": "返回豆包智能体对最近一张 检测截图的告警分析（doubaominiv2/results/latest.json）。无数据返回 404。报警页每 3 秒轮询此接口。",
+        "description": "返回豆包智能体对最近一张截图的分析结果（doubaominiv2/results/latest.json）。文件缺失、损坏或不符合 AlarmResult 时返回 404。",
         "responses": {
           "200": {
             "description": "最新告警分析结果",
@@ -652,7 +724,7 @@
             "name": "name",
             "in": "query",
             "required": false,
-            "description": "图片文件名（默认 latest；历史截图用 yyyyMMdd_HHmmss 时间命名）",
+            "description": "图片文件名，默认 latest；可省略 .jpg，历史文件支持 YYYYMMDD_HHMMSS 或带 _NNN 后缀",
             "schema": {
               "type": "string",
               "default": "latest"
@@ -709,7 +781,7 @@
         ],
         "operationId": "getAlarmHistory",
         "summary": "查询告警分析历史",
-        "description": "返回豆包智能体的历史分析记录（新 → 旧，doubao 服务封顶 50 条）。智能体窗口右侧列表轮询此接口。",
+        "description": "返回豆包智能体的历史分析记录（新 → 旧，doubao 服务默认封顶 50 条）。当前页面已不调用；历史已在数据中心展示，Android 等外部客户端仍可读取。",
         "responses": {
           "200": {
             "description": "分析历史（无记录时 items 为空数组）",
@@ -734,7 +806,7 @@
         ],
         "operationId": "agentChat",
         "summary": "智能体聊天（豆包 miniv2 多模态）",
-        "description": "服务端代调火山方舟豆包 responses API（DOUBAO_API_KEY 仅存服务端，绝不进入浏览器）。支持文字提问 + 可选图片（data URL，jpeg/png/webp ≤6MB，图片随最后一条用户消息发送）。未配置 key 时返回模拟回复（mock=true）。",
+        "description": "服务端代调火山方舟豆包 responses API（DOUBAO_API_KEY 仅存服务端）。支持文字与可选图片；Key 缺失或 MOCK_DOUBAO=1 时返回 mock=true 的模拟回复。",
         "requestBody": {
           "required": true,
           "content": {
@@ -769,7 +841,7 @@
             }
           },
           "400": {
-            "description": "请求校验失败（消息数量/长度/图片格式非法）",
+            "description": "请求校验失败（消息数量/长度/图片格式非法，或最后一条不是非空用户消息）",
             "content": {
               "application/json": {
                 "schema": {
@@ -899,6 +971,16 @@
                 }
               }
             }
+          },
+          "502": {
+            "description": "WS 中枢拒绝请求（hub_rejected，如 INTERNAL_SECRET 不一致）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       },
@@ -930,6 +1012,16 @@
                 "example": {
                   "error": "hub_unreachable",
                   "message": "中枢服务不可用，请确认 ws 中枢已启动"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "WS 中枢拒绝请求（hub_rejected，如 INTERNAL_SECRET 不一致）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -1015,6 +1107,529 @@
             }
           }
         }
+      }
+    },
+    "/api/alarm/ingest": {
+      "post": {
+        "tags": [
+          "alarm"
+        ],
+        "operationId": "ingestAlarm",
+        "summary": "推送豆包告警分析结果",
+        "description": "由 doubaominiv2 智能体在分析完成后调用。校验后转交中枢广播 type:alarm；告警立即推送、不节流。当前测试阶段无用户鉴权。",
+        "responses": {
+          "200": {
+            "description": "广播成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlarmIngestResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "JSON 非法或告警字段校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "中枢拒绝接收（hub_rejected，如 INTERNAL_SECRET 不一致）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "WS 中枢不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlarmResult"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/devices": {
+      "get": {
+        "tags": [
+          "devices"
+        ],
+        "operationId": "listDevices",
+        "summary": "查询设备列表",
+        "description": "新 → 旧；数据保存在内存并原子写入项目根 `.data/repo.json`，重启可恢复。",
+        "responses": {
+          "200": {
+            "description": "设备列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceListResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "devices"
+        ],
+        "operationId": "createDevice",
+        "summary": "新增设备",
+        "description": "创建设备并持久化；编号唯一（比较前去除首尾空格）。",
+        "responses": {
+          "201": {
+            "description": "创建成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "JSON 非法或设备字段校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "设备编号已存在（duplicate_code）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceCreateRequest"
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "devices"
+        ],
+        "operationId": "updateDevice",
+        "summary": "更新设备",
+        "description": "按 id 更新设备；未传字段保持不变，image/mapId 可显式置 null。",
+        "responses": {
+          "200": {
+            "description": "更新成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "JSON 非法或设备字段校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "设备不存在（not_found）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "设备编号已存在（duplicate_code）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceUpdateRequest"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "devices"
+        ],
+        "operationId": "deleteDevices",
+        "summary": "批量删除设备",
+        "description": "按 ids 批量删除；不存在的 id 忽略。",
+        "responses": {
+          "200": {
+            "description": "删除成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "缺少 ids 参数",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "逗号分隔的设备 id"
+          }
+        ]
+      }
+    },
+    "/api/maps": {
+      "get": {
+        "tags": [
+          "maps"
+        ],
+        "operationId": "listMaps",
+        "summary": "查询地图列表",
+        "description": "新 → 旧；数据保存在内存并原子写入项目根 `.data/repo.json`。",
+        "responses": {
+          "200": {
+            "description": "地图列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MapListResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "maps"
+        ],
+        "operationId": "createMap",
+        "summary": "导入地图",
+        "description": "普通图片地图必须提供 image；3D激光点云地图可只登记点云文件名等元信息。",
+        "responses": {
+          "201": {
+            "description": "导入成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MapResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "JSON 非法或地图字段校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "地图导入失败（create_failed）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MapCreateRequest"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "maps"
+        ],
+        "operationId": "deleteMaps",
+        "summary": "批量删除地图",
+        "description": "按 ids 批量删除；不存在的 id 忽略。",
+        "responses": {
+          "200": {
+            "description": "删除成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "缺少 ids 参数",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "逗号分隔的地图 id"
+          }
+        ]
+      }
+    },
+    "/api/datacenter": {
+      "get": {
+        "tags": [
+          "datacenter"
+        ],
+        "operationId": "queryDatacenter",
+        "summary": "查询/定位数据中心条目",
+        "description": "数据源为 doubaominiv2/results/history.json，不是 MySQL。列表模式支持筛选/分页；传入 id 后忽略其他筛选参数，返回条目在未隐藏全量列表中的序号。page 缺省 1，pageSize 缺省 12。",
+        "responses": {
+          "200": {
+            "description": "列表条目或单条定位结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DataCenterListResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DataCenterLocateResponse"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "id 不在未隐藏列表内（data_not_found）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "image",
+                "video"
+              ],
+              "default": "all"
+            },
+            "description": "类型筛选"
+          },
+          {
+            "name": "year",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "采集年份（如 2026）"
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "采集月份（建议两位，如 09）"
+          },
+          {
+            "name": "day",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "采集日（建议两位，如 06）"
+          },
+          {
+            "name": "device",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "设备名称精确匹配；当前数据源尚未携带设备字段"
+          },
+          {
+            "name": "map",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "地图名称精确匹配；当前数据源尚未携带地图字段"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000,
+              "default": 1
+            },
+            "description": "页码"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 12
+            },
+            "description": "每页条数"
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "单条定位 id（如 20260906_143022.jpg）"
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "datacenter"
+        ],
+        "operationId": "deleteDataItems",
+        "summary": "软隐藏数据中心条目",
+        "description": "按 ids 将条目从列表隐藏；只写内存隐藏集合，不删除图片，不修改 history.json；当前持久化到 `.data/repo.json`。",
+        "responses": {
+          "200": {
+            "description": "隐藏成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "缺少 ids 参数",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "逗号分隔的条目 id"
+          }
+        ]
       }
     }
   },
@@ -1206,9 +1821,8 @@
         ],
         "properties": {
           "timestamp": {
-            "type": "integer",
-            "format": "int64",
-            "description": "机器人时钟（ms，可选），缺省由服务器补打"
+            "type": "number",
+            "description": "机器人时钟（ms，可选；代码未强制整数）"
           },
           "battery": {
             "$ref": "#/components/schemas/Battery"
@@ -1429,7 +2043,7 @@
           "timeout",
           "dropped"
         ],
-        "description": "命令生命周期：排队 → 发送 → 接受 → 开始 → 完成；或 拒绝 / 失败 / 超时（15s 无终态回执）/ 丢弃（离线）"
+        "description": "命令生命周期：排队 → 发送 → 接受 → 开始 → 完成；或 拒绝 / 失败 / 超时 / 丢弃（离线）。持续 move(duration=0) 受理后不按终态超时；有限 move 的超时期限为 duration + 15 秒"
       },
       "CommandEvent": {
         "type": "object",
@@ -1516,7 +2130,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "状态检查时间（ms）"
+            "description": "最近一次检测到状态变化时的检查时间（ms）；初始为 null"
           },
           "whepUrl": {
             "type": "string",
@@ -1574,7 +2188,7 @@
         "properties": {
           "error": {
             "type": "string",
-            "description": "错误码：bad_json / invalid_sensor_data / invalid_detection_data / invalid_command / robot_offline / invalid_mode / invalid_source / mediamtx_unreachable / hub_unreachable / unsupported_media_type / body_too_large / invalid_jpeg / invalid_image_name / image_not_found / alarm_unavailable"
+            "description": "错误码，如 bad_json / invalid_sensor_data / invalid_command / invalid_detection_data / invalid_alarm_data / invalid_device / invalid_map / invalid_request / empty_question / robot_offline / duplicate_code / not_found / data_not_found / invalid_image_name / image_not_found / alarm_unavailable / invalid_mode / invalid_source / mediamtx_unreachable / hub_rejected / hub_unreachable / unsupported_media_type / empty_body / body_too_large / invalid_jpeg / doubao_unavailable / create_failed"
           },
           "message": {
             "type": "string",
@@ -1729,11 +2343,11 @@
           },
           "sensorCount": {
             "type": "integer",
-            "description": "累计接收传感器条数"
+            "description": "当前内存环形缓冲区保留的传感器条数（最多 500），不是生命周期累计值"
           },
           "commandCount": {
             "type": "integer",
-            "description": "累计命令条数"
+            "description": "当前保留的命令条数（最多 200），不是生命周期累计值"
           }
         }
       },
@@ -1802,7 +2416,7 @@
           "messages": {
             "type": "array",
             "maxItems": 20,
-            "description": "历史消息平铺（最后一条为用户当前提问；最多 20 条）",
+            "description": "历史消息按旧 → 新排列，最多 20 条；最后一条必须是 role=user 且非空，作为当前提问",
             "items": {
               "type": "object",
               "required": [
@@ -1826,7 +2440,9 @@
           },
           "imageBase64": {
             "type": "string",
-            "description": "最后一条用户消息附带的图片（data:image/(jpeg|png|webp);base64,...，≤6MB）"
+            "description": "最后一条用户消息附带的图片（data:image/(jpeg|png|webp);base64,...，≤6MB 原图）",
+            "pattern": "^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$",
+            "maxLength": 8400000
           }
         }
       },
@@ -1843,7 +2459,7 @@
           },
           "mock": {
             "type": "boolean",
-            "description": "true = 未配置 DOUBAO_API_KEY 时的模拟回复"
+            "description": "true = DOUBAO_API_KEY 缺失或 MOCK_DOUBAO=1 时的模拟回复"
           }
         }
       },
@@ -1877,19 +2493,23 @@
           },
           "x1": {
             "type": "number",
-            "description": "左上角 x（像素）"
+            "description": "左上角 x（像素）",
+            "minimum": 0
           },
           "y1": {
             "type": "number",
-            "description": "左上角 y（像素）"
+            "description": "左上角 y（像素）",
+            "minimum": 0
           },
           "x2": {
             "type": "number",
-            "description": "右下角 x（像素，须 x1<x2）"
+            "description": "右下角 x（像素，须 x1<x2）",
+            "minimum": 0
           },
           "y2": {
             "type": "number",
-            "description": "右下角 y（像素，须 y1<y2）"
+            "description": "右下角 y（像素，须 y1<y2）",
+            "minimum": 0
           }
         },
         "description": "单个检测框：坐标基于 width×height 画面，须满足 x1<x2、y1<y2 且不超出分辨率"
@@ -1904,8 +2524,7 @@
         ],
         "properties": {
           "timestamp": {
-            "type": "integer",
-            "format": "int64",
+            "type": "number",
             "minimum": 0,
             "description": "BOX 时钟 ms（该帧推理时刻 = 推流帧水印，可选；缺省由服务器补打 receivedAt）"
           },
@@ -1998,17 +2617,534 @@
             "description": "服务器命名的文件名（YYYYMMDD_HHMMSS.jpg，可带 _xxx 后缀）"
           }
         }
+      },
+      "ImageDataUrl": {
+        "type": "string",
+        "pattern": "^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$",
+        "maxLength": 2800000,
+        "description": "图片 data URL（jpeg/png/webp；约 2MB 原图）"
+      },
+      "DeviceCategory": {
+        "type": "string",
+        "enum": [
+          "机器狗",
+          "无人车",
+          "无人机"
+        ]
+      },
+      "Device": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "code",
+          "category",
+          "type",
+          "ip",
+          "image",
+          "mapId",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "设备编号（去除首尾空格后唯一）"
+          },
+          "category": {
+            "$ref": "#/components/schemas/DeviceCategory"
+          },
+          "type": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "ip": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "仅校验长度，不校验 IP 格式"
+          },
+          "image": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ImageDataUrl"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mapId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 64,
+            "description": "绑定的地图 id，可选；不校验地图是否存在"
+          },
+          "createdAt": {
+            "type": "integer",
+            "format": "int64",
+            "description": "创建时间（服务器 ms）"
+          }
+        }
+      },
+      "DeviceCreateRequest": {
+        "type": "object",
+        "required": [
+          "name",
+          "code",
+          "category",
+          "type",
+          "ip"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "category": {
+            "$ref": "#/components/schemas/DeviceCategory"
+          },
+          "type": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "ip": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "image": {
+            "$ref": "#/components/schemas/ImageDataUrl"
+          },
+          "mapId": {
+            "type": "string",
+            "maxLength": 64
+          }
+        }
+      },
+      "DeviceUpdateRequest": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "category": {
+            "$ref": "#/components/schemas/DeviceCategory"
+          },
+          "type": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "ip": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "image": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ImageDataUrl"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mapId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 64
+          }
+        }
+      },
+      "DeviceResponse": {
+        "type": "object",
+        "required": [
+          "item"
+        ],
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/Device"
+          }
+        }
+      },
+      "DeviceListResponse": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Device"
+            }
+          }
+        }
+      },
+      "MapType": {
+        "type": "string",
+        "enum": [
+          "普通图片",
+          "3D激光点云"
+        ]
+      },
+      "MapInfo": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "mapType",
+          "image",
+          "pointCloudFile",
+          "lineLength",
+          "pointCount",
+          "pointDensity",
+          "area",
+          "buildTime",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "mapType": {
+            "$ref": "#/components/schemas/MapType"
+          },
+          "image": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ImageDataUrl"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pointCloudFile": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 128
+          },
+          "lineLength": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "pointCount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 100000000
+          },
+          "pointDensity": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "area": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 100000000
+          },
+          "buildTime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 64
+          },
+          "createdAt": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "MapCreateRequest": {
+        "type": "object",
+        "required": [
+          "name",
+          "mapType"
+        ],
+        "description": "普通图片地图必须提供 image；3D激光点云地图可只提供 pointCloudFile 元信息。",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "mapType": {
+            "$ref": "#/components/schemas/MapType"
+          },
+          "image": {
+            "$ref": "#/components/schemas/ImageDataUrl"
+          },
+          "pointCloudFile": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "lineLength": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "pointCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000000
+          },
+          "pointDensity": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "area": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100000000
+          },
+          "buildTime": {
+            "type": "string",
+            "maxLength": 64
+          }
+        }
+      },
+      "MapResponse": {
+        "type": "object",
+        "required": [
+          "item"
+        ],
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/MapInfo"
+          }
+        }
+      },
+      "MapListResponse": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MapInfo"
+            }
+          }
+        }
+      },
+      "DataItemType": {
+        "type": "string",
+        "enum": [
+          "image",
+          "video"
+        ]
+      },
+      "DataItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "type",
+          "description",
+          "deviceName",
+          "mapName",
+          "capturedAt",
+          "level",
+          "imageName"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "告警截图文件名，作为稳定主键"
+          },
+          "name": {
+            "type": "string",
+            "description": "格式 + 纯数字日期，如 JPG_20260906_143022"
+          },
+          "type": {
+            "$ref": "#/components/schemas/DataItemType"
+          },
+          "description": {
+            "type": "string"
+          },
+          "deviceName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "当前未接入设备来源，通常为 null"
+          },
+          "mapName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "当前未接入地图来源，通常为 null"
+          },
+          "capturedAt": {
+            "type": "string",
+            "description": "yyyy-MM-dd HH:mm:ss"
+          },
+          "level": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AlertLevel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "imageName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "DataCenterListResponse": {
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataItem"
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          }
+        }
+      },
+      "DataCenterLocateResponse": {
+        "type": "object",
+        "required": [
+          "item",
+          "index",
+          "total"
+        ],
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/DataItem"
+          },
+          "index": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      },
+      "DeleteResponse": {
+        "type": "object",
+        "required": [
+          "deleted"
+        ],
+        "properties": {
+          "deleted": {
+            "type": "integer"
+          }
+        }
+      },
+      "AlarmIngestResponse": {
+        "type": "object",
+        "required": [
+          "ok",
+          "receivedAt",
+          "robotOnline"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "receivedAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "robotOnline": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AlarmIngestRequest": {
+        "$ref": "#/components/schemas/AlarmResult"
       }
     }
   },
   "x-websocket-endpoints": [
     {
       "path": "/ws/robot",
-      "description": "机器狗订阅控制命令（ws://<服务器IP>:3001/ws/robot，可带 ?token= 鉴权）。握手 3 秒内必须发送 hello；心跳 1Hz（超 5s 判离线，断开码 4000）；单连接策略（新连接顶掉旧连接，旧连接断开码 4001）。收到 command 后回执 ack（accepted → started → completed / failed / rejected，终态必回，15s 无回执判超时）。详见 README「机器人端对接文档」。"
+      "description": "机器狗订阅控制命令（ws://<服务器IP>:3001/ws/robot，可选 ?token=ROBOT_WS_TOKEN；当前测试阶段默认不校验）。连接后 3 秒内必须发送 hello（protocolVersion=1），心跳建议 1Hz，服务端以接收时间判断超过 5 秒判离线（关闭码 4000）；单连接策略，新连接顶掉旧连接（旧连接 4001）。命令 ACK 支持 accepted/started/completed/failed/rejected；迟到或乱序 ACK 不覆盖终态。非 move 命令 15 秒未终态超时；有限 move 的超时期限为 duration + 15 秒；持续 move(duration=0) 若机器人未在 15 秒内回 accepted/started 则超时，受理后不按终态超时，并在新命令到来时由服务端将旧 move 标记 completed。"
     },
     {
       "path": "/ws/dashboard",
-      "description": "浏览器看板实时推送（ws://<服务器IP>:3001/ws/dashboard，Origin 校验，默认允许 localhost:3000）。推送消息：welcome（全量状态）/ snapshot（传感器，限流 100ms）/ robotStatus / commandEvent / log / stream。"
+      "description": "浏览器看板实时推送（ws://<服务器IP>:3001/ws/dashboard，Origin 校验，默认允许 localhost/127.0.0.1 的 3000 与 8080）。推送消息：welcome（全量状态）/ snapshot（传感器，限流 100ms）/ detection（检测元数据，限流 100ms）/ alarm（告警，不节流）/ robotStatus / commandEvent / log / stream。当前测试阶段无用户 Token；部署时用 Origin + 网络限制保护。"
     }
   ],
   "x-video-protocols": {
@@ -2048,7 +3184,7 @@
       "jetson": "Jetson 推荐 GStreamer + 硬件编码器（NVENC，几乎零 CPU）：appsrc ! videoconvert ! video/x-raw,format=NV12 ! nvvidconv ! video/x-raw(memory:NVMM) ! nvv4l2h264enc bitrate=4000000 insert-sps-pps=1 ! video/x-h264,profile=baseline ! h264parse ! rtspclientsink location=rtsp://<服务器IP>:8554/robot/d435；无 NVENC 的普通 Ubuntu 回退 x264enc tune=zerolatency speed-preset=ultrafast bframes=0",
       "ros2": "贴合 ROS2 链路：订阅 realsense2_camera 的 /camera/color/image_raw（注意发布端是 BestEffort QoS，订阅端需用 qos_profile_sensor_data，默认 Reliable 收不到消息）→ cv_bridge 转 BGR → 写入 GStreamer VideoWriter 推流。opencv 必须是 apt 版 python3-opencv（自带 GStreamer 支持），pip 版 opencv-python 不支持 CAP_GSTREAMER",
       "targetUrl": "rtsp://<服务器IP>:8554/robot/d435（MediaMTX 与 Jetson 同机部署时可用 rtsp://127.0.0.1:8554/robot/d435）",
-      "dashboard": "看板与 yolo 指向该路径：.env.local 设 STREAM_PATH=robot/d435、YOLO_RTSP_URL=rtsp://127.0.0.1:8554/robot/d435；RTSP 客户端直拉 rtsp://<服务器IP>:8554/robot/d435",
+      "dashboard": "看板与机器人视频配置：.env.local 设 STREAM_PATH=robot/cam、RTSP_SOURCE_URL=rtsp://<服务器IP>:8554/robot/cam（本地源）或相机 RTSP 地址；RTSP 客户端直拉 rtsp://<服务器IP>:8554/robot/cam",
       "depth": "D435i 的深度流无需推送（网页监控只用彩色流），深度数据留在 ROS2 内供导航/避障使用"
     },
     "webrtc": {

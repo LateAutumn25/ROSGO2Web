@@ -5,7 +5,7 @@
  *   设备名称（醒目黑体）→ 选项卡：基本信息 | 查看轨迹 | 设备设置
  *   查看轨迹 → 悬浮板显示设备启用地图预览（后序完善轨迹数据）；
  *   设备设置 → 悬浮板编辑 设备名称/设备编号/设备类型/IP地址。
- * 数据来源数据库（当前 /api/devices 内存仓储）。
+ * 数据来源数据库（当前 /api/devices 文件持久化仓储）。
  */
 import { useEffect, useState } from "react";
 import { useDevices } from "@/hooks/useDevices";

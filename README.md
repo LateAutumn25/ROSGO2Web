@@ -41,8 +41,8 @@ cd /www/wwwroot/ROSGO2Web && .venv/bin/pip install "requests>=2.31" "python-dote
 ### Windows 一键启动（推荐）
 
 ```bash
-# 前提：已安装 bun（https://bun.sh）、npm install 过一次依赖
-双击 start.cmd        # 依次拉起：bun dev（Next :3000 + WS 中枢 :3001）→ MediaMTX（:8554/:8889/:9997）→ 打开 http://127.0.0.1:3000
+# 前提：Node.js 20+ / npm、npm install 过一次依赖（不再要求 Bun）
+双击 start.cmd        # 依次拉起：npm run dev（Next :3000 + WS 中枢 :3001）→ MediaMTX（:8554/:8889/:9997）→ 打开 http://127.0.0.1:3000
 双击 stop.cmd         # 按端口 3000/3001 精确清理，全部停止
 ```
 
@@ -129,12 +129,15 @@ npm run fake-robot
 | `/api/detection` | POST / GET | BOX 端上报每帧检测元数据（时间戳/坐标/置信度）/ 查最新一条 |
 | `/api/alarm/snapshot` | POST | BOX 端上传告警抓帧 JPEG（置信度超阈值时，存 yolo/image/ 供豆包分析） |
 | `/api/alarm/latest` · `/api/alarm/image` · `/api/alarm/history` | GET | 最新告警 / 抓帧截图 / 分析历史 |
+| `/api/alarm/ingest` | POST | 豆包智能体分析完成后推送告警，经中枢广播给看板（由 `doubaominiv2/agent.py` 调用） |
 | `/api/agent/chat` | POST | 智能体聊天（服务端代调豆包，API Key 不出浏览器） |
-| `/api/devices` | GET / POST / PUT / DELETE | 设备列表 / 新增 / 更新 / 批量删除（数据库接口预留，当前内存仓储） |
+| `/api/devices` | GET / POST / PUT / DELETE | 设备列表 / 新增 / 更新 / 批量删除（`.data/repo.json` 持久化，MySQL 接口预留） |
 | `/api/maps` | GET / POST / DELETE | 地图列表 / 导入 / 批量删除（同上） |
-| `/api/datacenter` | GET / DELETE | 数据中心条目（告警记录：筛选 + 分页）/ 删除（`?ids=a,b`） |
+| `/api/datacenter` | GET / DELETE | 数据中心条目（告警记录：筛选 + 分页）/ 隐藏（`?ids=a,b`） |
 
-- **Swagger UI**：`http://localhost:3000/docs`，规范文件 [public/openapi.json](public/openapi.json)（OpenAPI 3.1，供机器狗端 / App 端开发对接）
+- **Swagger UI**：`http://localhost:3000/docs`，规范文件 [public/openapi.json](public/openapi.json)（OpenAPI 3.1，含 WebSocket 扩展说明）
+- **完整接口文档**：[docs/API接口文档.md](docs/API接口文档.md)；**机器狗端对接文档**：[docs/机器狗端API对接文档.md](docs/机器狗端API对接文档.md)
+- **当前测试阶段不启用用户/API 鉴权**（`ROBOT_WS_TOKEN` 为空）；仅适合可信网络，正式部署前需加网络限制或鉴权。
 - 控制命令示例：
 
 ```bash
@@ -146,7 +149,7 @@ curl -X POST http://localhost:3000/api/control \
 
 ### 机器人端对接（三通道）
 
-机器人端需做三件事：**① WebSocket 订阅控制命令 ② HTTP 上报传感器数据 ③ RTSP 推流**。协议版本 `protocolVersion = 1`。**完整协议与 Jetson / ROS2 端示例代码见 [docs/robot-integration.md](docs/robot-integration.md)。**
+机器人端需做三件事：**① WebSocket 订阅控制命令 ② HTTP 上报传感器数据 ③ RTSP 推流**。协议版本 `protocolVersion = 1`。**完整机器狗端协议见 [docs/机器狗端API对接文档.md](docs/机器狗端API对接文档.md)；Jetson / ROS2 端示例代码见 [docs/robot-integration.md](docs/robot-integration.md)。**
 
 #### ① 订阅控制命令（WebSocket）
 
@@ -169,7 +172,7 @@ curl -X POST http://localhost:3000/api/control \
 | `estop` | — | **紧急停止**（最高优先级，立即停车） |
 | `mode` | `mode`: walk / trot / run / stand / stair；`speedLevel` 1–3（可选） | 步态 / 模式切换 |
 
-**命令回执**：按 `accepted` → `started` → `completed` 顺序回 `ack`；失败回 `failed`，不支持或参数不可接受回 `rejected`。**终态（completed / failed / rejected）必须回执**，15 秒无回执标记为 `timeout`。`estop` 应立即插队执行。
+**命令回执**：按 `accepted` → `started` → `completed` 顺序回 `ack`；失败回 `failed`，不支持或参数不可接受回 `rejected`。非 move 命令 15 秒内、有限时长 move 在 `duration + 15` 秒内必须回终态；持续 move（`duration=0`）在回 `accepted`/`started` 后不按终态超时，新命令到来时服务端自动把旧 move 标记为“被新命令覆盖”。终态不可被迟到或乱序 ACK 覆盖。`estop` 应立即插队执行。
 
 #### ② 上报传感器数据（HTTP POST）
 
@@ -204,7 +207,7 @@ curl -X POST http://localhost:3000/api/control -H "Content-Type: application/jso
 
 ## 报警与智能体（BOX 端识别 + 豆包）
 
-左侧导航栏六页：**首页**（`/`）、**控制中心**（`/control`）、**数据中心**（`/data`）、**算法中心**（`/algorithms`）、**地图管理**（`/maps`）、**设备管理**（`/devices`）。原报警页功能已移植到首页告警面板，智能体窗口改为右下角全局悬浮助手。
+左侧导航栏包含五个业务页面：**首页**（`/`）、**控制中心**（`/control`）、**数据中心**（`/data`）、**地图管理**（`/maps`）、**设备管理**（`/devices`），底部附 **API 文档**（`/docs`）；`/algorithms` 路由保留但暂不放入菜单。原报警页功能已移植到首页告警面板，智能体窗口改为右下角全局悬浮助手。
 
 ### 工作流程
 
@@ -304,7 +307,7 @@ pip install -r doubaominiv2/requirements.txt
 └───────────────┘           └──────────────────┘             └────────────┘
 ```
 
-WS 中枢是唯一权威内存状态（传感器快照、命令队列、日志）；Next.js API 是无状态校验转发层，经 `x-internal-secret` 鉴权调用中枢内部端点。
+WS 中枢是唯一权威内存状态（传感器快照、命令历史、日志）；Next.js API 是无状态校验转发层，经 `x-internal-secret` 鉴权调用中枢内部端点。设备/地图/数据中心隐藏状态已做 `.data/repo.json` 文件持久化。
 
 ## 功能特性
 
@@ -326,12 +329,14 @@ Next.js 16（App Router）+ TypeScript + Tailwind CSS v4 + zod 4 + ws + swagger-
 ```
 ROSGO2Web/
 ├── package.json                          # 脚本：dev（双进程）/ dev:ai（三进程）/ build / start / fake-robot / doubao / stop / typecheck
-├── start.cmd / stop.cmd                  # Windows 一键启动 / 终止（bun dev + MediaMTX + 自动开浏览器）
+├── start.cmd / stop.cmd                  # Windows 一键启动 / 终止（npm run dev + MediaMTX + 自动开浏览器）
 ├── .env.example / .env.local             # 环境变量模板 / 本地配置（含标注流路径 / 豆包分组）
 ├── mediamtx.yml                          # MediaMTX 配置（RTSP :8554 / WebRTC :8889 / API :9997，推流模式）
 │
-├── docs/                                 # ── 协议文档 ──
-│   ├── robot-integration.md              #   机器人端对接总文档（三通道 + Jetson/ROS2 完整示例）
+├── docs/                                 # ── 协议与接口文档 ──
+│   ├── API接口文档.md                       #   完整 REST / WebSocket / 内部接口与修复审计
+│   ├── 机器狗端API对接文档.md                #   机器狗/BOX 端对接文档（服务器 IP 占位）
+│   ├── robot-integration.md              #   Jetson/ROS2 示例代码（旧版长文，协议以新文档为准）
 │   ├── box-detection-protocol.md         #   BOX 检测端对接：标注流 RTSP 推流 + /api/detection + /api/alarm/snapshot + 同步约定
 │   ├── android-integration.md            #   安卓端对接：RTSP 播放（ExoPlayer）+ HTTP 轮询传感器/告警
 │   └── video-protocols.md                #   视频协议：RTSP / WHEP / WHIP / MediaMTX Control API
@@ -368,7 +373,7 @@ ROSGO2Web/
 │   └── useDevices.ts / useMaps.ts        #   设备 / 地图列表 hook（5s 轮询 /api/*，数据库接口预留）
 │
 ├── components/
-│   ├── nav/Sidebar.tsx                   #   左侧导航栏六页：首页/控制中心/数据中心/算法中心/地图管理/设备管理
+│   ├── nav/Sidebar.tsx                   #   左侧导航栏：首页/控制中心/数据中心/地图管理/设备管理 + API 文档
 │   ├── dashboard/                        #   看板组件：StatusBar / VideoPanel / ControlPad / TelemetryPanel / CommandLog（控制中心复用）
 │   ├── home/                             #   首页：HomePage（组合根）/ StatCard（统计框）/ AlarmPanel（告警面板）/ 设备与地图列表 / 在线与作业中列表
 │   ├── control/ControlCenter.tsx         #   控制中心：视频→控制→IMU→日志纵列 + 右侧可隐藏设备分类树
@@ -390,13 +395,13 @@ ROSGO2Web/
 │       ├── stream/                       #     GET 流信息 / POST 修改 RTSP 源
 │       ├── alarm/                        #     snapshot（BOX 上传抓帧）/ latest / image / history（读截图 + doubao 产物）
 │       ├── agent/chat/route.ts           #     POST 智能体聊天（服务端代调豆包）
-│       ├── devices/ · maps/              #     设备 / 地图 CRUD（数据库接口预留，当前内存仓储）
+│       ├── devices/ · maps/              #     设备 / 地图 CRUD（`.data/repo.json` 文件持久化，MySQL 接口预留）
 │       └── datacenter/route.ts           #     数据中心条目：告警历史映射 + 筛选分页 + 删除
 │
 ├── lib/
 │   └── repo/                             # ── 数据仓储层（数据库接口预留）──
 │       ├── types.ts                      #    Device / MapInfo / DataItem 类型 + zod 校验（前后端共享）
-│       └── store.ts                      #    内存仓储（初始为空，TODO(MySQL) 注释含建表草案与替换 SQL）
+│       └── store.ts                      #    文件持久化仓储（`.data/repo.json`，初始为空；MySQL 接口预留）
 │
 ├── mysql/                                # ── MySQL 数据库环境（准备就绪，暂未启用，见 mysql/README.md）──
 │   ├── docker-compose.yml                #    MySQL 8.0 容器（3306，数据挂载 ./go2data）

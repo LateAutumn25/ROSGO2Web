@@ -2,7 +2,7 @@
 /**
  * 通用分类树（控制中心 / 设备管理右侧设备列表、地图管理右侧地图列表共用）。
  * 结构：全部{分类1{设备1,设备2},分类2{...}}；父节点可折叠，叶子可选中。
- * 数据来源于数据库（当前 /api/devices、/api/maps 内存仓储）。
+ * 数据来源于数据库（当前 /api/devices、/api/maps 文件持久化仓储）。
  */
 import { useState } from "react";
 import type { Device, MapInfo } from "@/lib/repo/types";

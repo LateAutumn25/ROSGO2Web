@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * 设备列表接口（数据库接口预留）。
- * TODO(MySQL)：数据当前存于 lib/repo/store.ts 内存仓储，数据库建成后
+ * TODO(MySQL)：数据当前存于 lib/repo/store.ts 文件持久化仓储，数据库建成后
  * 由仓储层替换为 SQL 查询，本路由契约保持不变。
  */
 

@@ -79,6 +79,7 @@ export async function saveSnapshotImage(bytes: Buffer): Promise<string> {
   // 原子占名：硬链接保证名字出现即内容完整；EEXIST 说明并发请求已占名，换后缀重试
   const base = stamp(); // 只取一次，避免循环内跨秒漂移
   let name = "";
+  let linked = false;
   for (let i = -1; i <= 1000; i++) {
     name =
       i < 0
@@ -86,6 +87,7 @@ export async function saveSnapshotImage(bytes: Buffer): Promise<string> {
         : `${base}_${String(i === 0 ? Math.floor(Date.now() / 100) % 1000 : i - 1).padStart(3, "0")}.jpg`;
     try {
       await fs.link(tmp, path.join(YOLO_IMAGE_DIR, name));
+      linked = true;
       break;
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "EEXIST") {
@@ -95,7 +97,7 @@ export async function saveSnapshotImage(bytes: Buffer): Promise<string> {
     }
   }
   await fs.rm(tmp, { force: true }).catch(() => {});
-  if (!name) throw new Error("同秒快照超过 1000 张，写入失败");
+  if (!linked) throw new Error("同秒快照超过 1000 张，写入失败");
 
   // latest.jpg 原子更新：唯一 tmp + rename（覆盖正名是本意）
   const latestTmp = path.join(

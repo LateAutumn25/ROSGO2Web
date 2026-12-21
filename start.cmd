@@ -2,16 +2,22 @@
 rem ============================================================
 rem  ROSGO2Web dev launcher (ASCII only - cmd safe on any codepage)
 rem  Starts:
-rem    - Next.js dashboard :3000 + WebSocket hub :3001  (bun dev)
+rem    - Next.js dashboard :3000 + WebSocket hub :3001  (npm run dev)
 rem    - MediaMTX video bridge :8554/:8889/:9997  (needed for video view
 rem      and the local camera test on the dashboard)
 rem ============================================================
 cd /d "%~dp0"
 
-rem -- check bun --
-where bun >nul 2>nul
+rem -- check Node.js / npm (Bun is optional) --
+where node >nul 2>nul
 if errorlevel 1 (
-  echo [ERROR] bun not found. Install from https://bun.sh
+  echo [ERROR] Node.js not found. Install Node.js 20+ and retry.
+  pause
+  exit /b 1
+)
+where npm >nul 2>nul
+if errorlevel 1 (
+  echo [ERROR] npm not found. Install Node.js/npm and retry.
   pause
   exit /b 1
 )
@@ -26,7 +32,7 @@ if errorlevel 1 (
 
 rem -- start dev server in its own window --
 echo Starting ROSGO2Web dashboard ^(:3000^) + WS hub ^(:3001^) ...
-start "ROSGO2Web dev" cmd /k "bun dev"
+start "ROSGO2Web dev" cmd /k "npm run dev"
 
 rem -- locate mediamtx.exe: project root, then Desktop, then PATH --
 set "MTX="

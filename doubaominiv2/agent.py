@@ -27,6 +27,7 @@ from config import (
     IMAGE_DIR,
     LATEST_FILE,
     POLL_INTERVAL,
+    PROCESSED_FILE,
     RESULTS_DIR,
     SNAPSHOT_RETENTION_DAYS,
 )
@@ -49,6 +50,21 @@ def write_atomic(path, obj):
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(obj, f, ensure_ascii=False, indent=2)
     os.replace(tmp, path)
+
+
+def load_processed(history_names: set[str]) -> set[str]:
+    """history 只保留最近 N 条；额外用 processed.json 记住更早分析过的截图，防止重启重复分析。"""
+    processed = set(history_names)
+    data = read_json(PROCESSED_FILE, [])
+    if isinstance(data, list):
+        processed.update(name for name in data if isinstance(name, str) and name)
+    return processed
+
+
+def write_processed(processed: set[str]) -> None:
+    # 只保留磁盘上仍存在的图片，避免清单无限增长。
+    names = sorted(name for name in processed if (IMAGE_DIR / name).is_file())
+    write_atomic(PROCESSED_FILE, names)
 
 
 def push_alarm(result: dict, image_age_sec: float, push_state: dict) -> None:
@@ -85,25 +101,36 @@ def push_alarm(result: dict, image_age_sec: float, push_state: dict) -> None:
             push_state["failed"] = True
 
 
-def cleanup_old_images():
+def cleanup_old_images(history: list[dict], processed: set[str]) -> None:
+    """清理过期截图，但不删除仍被 results/history.json 引用的图片（否则历史条目 404）。"""
     if SNAPSHOT_RETENTION_DAYS <= 0 or not IMAGE_DIR.is_dir():
         return
+    referenced = {item.get("image") for item in history if isinstance(item, dict)}
     cutoff = time.time() - SNAPSHOT_RETENTION_DAYS * 86400
+    removed = 0
     for p in IMAGE_DIR.glob("*.jpg"):
-        if p.name == "latest.jpg":
+        if p.name == "latest.jpg" or p.name in referenced:
             continue
         try:
             if p.stat().st_mtime < cutoff:
                 p.unlink()
+                processed.discard(p.name)
+                removed += 1
                 print(f"[doubao] 清理过期截图: {p.name}")
         except OSError:
             pass
+    if removed:
+        write_processed(processed)
 
 
 def main():
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     history = read_json(HISTORY_FILE, [])
-    processed = {item.get("image") for item in history if isinstance(item, dict)}
+    if not isinstance(history, list):
+        history = []
+    processed = load_processed(
+        {item.get("image") for item in history if isinstance(item, dict) and item.get("image")}
+    )
     # 连续失败计数：防坏图反复冲击豆包 API（失败 3 轮后跳过，重启后重置）
     failures: dict[str, int] = {}
     # 告警推送失败日志去重状态（见 push_alarm）
@@ -155,10 +182,11 @@ def main():
                     push_alarm(result, time.time() - image_mtime, push_state)
 
                     processed.add(name)
+                    write_processed(processed)
                     failures.pop(name, None)
                     print(f"[doubao] 分析完成（等级 {result['alert_level']}）: {name}")
 
-            cleanup_old_images()
+            cleanup_old_images(history, processed)
             time.sleep(POLL_INTERVAL)
     except KeyboardInterrupt:
         print("[doubao] 收到退出信号，正在停止…")

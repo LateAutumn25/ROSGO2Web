@@ -1,5 +1,7 @@
 # ROSGO2Web 机器人端对接总文档（Go2 + D435i → 公网服务器）
 
+> **更新说明（2026-12-22）**：完整且最新的协议请以项目根目录 [机器狗端API对接文档.md](机器狗端API对接文档.md) 为准（当前服务器 IP 留空）。本文保留 Jetson/ROS2/D435i 示例代码，但旧版本中的“所有命令 15 秒终态超时 / heartbeat.timestamp 决定在线”等描述已过时。
+
 > 本文档面向**机器狗侧开发**（Go2 上的 NVIDIA Jetson，Ubuntu + ROS2 + Intel RealSense D435i），
 > 汇总机器人端与看板服务器交互的**全部三条通道**，一处看全，无需再翻 README / OpenAPI / 视频协议文档。
 >
@@ -203,7 +205,7 @@ ws://47.115.210.5:3001/ws/robot
 // 握手（连接后立即发）
 { "type": "hello", "protocolVersion": 1, "robotId": "GO2-A7F3", "firmwareVersion": "1.0.0" }
 
-// 心跳（1Hz；timestamp 缺省服务器用收到时间；state/battery 会显示在看板）
+// 心跳（1Hz；在线判定使用服务器接收时间，timestamp 不用于超时；state/battery 会显示在看板）
 { "type": "heartbeat", "timestamp": 1757000000000, "state": "walking", "battery": 86 }
 
 // 命令回执（状态机见 2.4）
@@ -241,7 +243,7 @@ ws://47.115.210.5:3001/ws/robot
 
 ### 2.4 回执状态机
 
-收到 `command` 后：建议回 `accepted`（收到，可选）→ `started`（开始执行，可选）→ **终态必回**：`completed` / `failed` / `rejected`（可带 `message` 说明）。**15 秒无终态回执的命令被标记 `timeout`**。
+收到 `command` 后：建议回 `accepted` → `started` → 终态 `completed` / `failed` / `rejected`（可带 `message` 说明）。非 move 命令 15 秒、有限时长 move 为 `duration + 15` 秒内必须回终态；持续 move（`duration=0`）回 `accepted`/`started` 后不再按终态超时，新命令到达时服务端会把旧 move 标记为被覆盖。迟到/乱序 ACK 不会覆盖终态。当前测试阶段无用户鉴权。
 
 ```
 服务器 ──command──▶ 机器人
@@ -452,7 +454,7 @@ echo "== ④ BOX 检测端最新元数据 ==" && curl -s http://127.0.0.1:3000/a
 | 传感器 POST 成功但看板显示离线 | 离线状态由 WS 决定——检查通道 ② 的 hello/心跳 |
 | WS 连接 3 秒即断（1008） | 没发 hello 或 protocolVersion ≠ 1 |
 | WS 每 5 秒断（4000） | 心跳没发或频率低于 1Hz |
-| 命令 15 秒后显示 timeout | 机器人没有回终态 ack（completed/failed/rejected） |
+| 命令显示 timeout | 非 move 超过 15 秒、有限 move 超过 `duration + 15` 秒未回终态，或持续 move 超过 15 秒仍无任何受理 ACK；检查机器人 ACK 是否被阻塞 |
 | 推流后服务器 publishers 仍是 0 | 8554 未放行 / 编码含 B 帧 / gst 管道报错；看 `pm2 logs rosgo2-mtx` |
 | 看板视频黑屏但 publishers=1 | 编码非 H264 Baseline/Main；或 STREAM_PATH 没改、web 没重新 build |
 | ROS2 收不到相机消息 | 订阅端 QoS 要用 `qos_profile_sensor_data`（BestEffort） |

@@ -9,6 +9,22 @@ export class HubUnreachableError extends Error {
   }
 }
 
+/** 中枢返回了非 2xx（例如 INTERNAL_SECRET 不一致的 401、MediaMTX 502）。 */
+export class HubRequestError extends Error {
+  status: number;
+  data: unknown;
+
+  constructor(status: number, data: unknown) {
+    const detail = data && typeof data === "object" && "message" in data
+      ? String((data as { message?: unknown }).message ?? "")
+      : "";
+    super(detail || `中枢返回 HTTP ${status}`);
+    this.name = "HubRequestError";
+    this.status = status;
+    this.data = data;
+  }
+}
+
 const WS_SERVER_URL = process.env.WS_SERVER_URL ?? "http://127.0.0.1:3001";
 const INTERNAL_SECRET = process.env.INTERNAL_SECRET ?? "rosgo2-dev-secret";
 
@@ -42,5 +58,6 @@ export async function hubFetch<T = unknown>(
   } catch {
     /* 空响应体 */
   }
+  if (!res.ok) throw new HubRequestError(res.status, data);
   return { status: res.status, data };
 }

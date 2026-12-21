@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { HubUnreachableError, hubFetch } from "@/lib/hubClient";
+import { hubFetch } from "@/lib/hubClient";
+import { hubFailureResponse } from "@/lib/apiErrors";
 import type { StreamInfo } from "@/types";
 
 export const dynamic = "force-dynamic";
@@ -43,17 +44,10 @@ export async function POST(request: NextRequest) {
       body: { mode: body.mode ?? "pull", sourceUrl: body.sourceUrl, path: body.path },
       timeoutMs: 10000,
     });
-    if (res.status === 502) {
-      return NextResponse.json(res.data, { status: 502 });
-    }
     return NextResponse.json(res.data);
   } catch (err) {
-    if (err instanceof HubUnreachableError) {
-      return NextResponse.json(
-        { error: "hub_unreachable", message: "中枢服务不可用，请确认 ws 中枢已启动" },
-        { status: 503 }
-      );
-    }
+    const failure = hubFailureResponse(err);
+    if (failure) return failure;
     throw err;
   }
 }

@@ -36,6 +36,8 @@ IMAGE_DIR = ROOT / "yolo" / "image"
 RESULTS_DIR = ROOT / "doubaominiv2" / "results"
 LATEST_FILE = RESULTS_DIR / "latest.json"
 HISTORY_FILE = RESULTS_DIR / "history.json"
+# 已分析截图清单（超出 history 条数上限后仍防止重启重复分析）
+PROCESSED_FILE = RESULTS_DIR / "processed.json"
 
 # 历史条数上限（history.json 新 → 旧）
 HISTORY_LIMIT = int(os.getenv("DOUBAO_HISTORY_LIMIT", "50"))

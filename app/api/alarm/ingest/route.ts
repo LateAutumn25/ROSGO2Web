@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { alarmResultSchema, formatIssues } from "@/types";
-import { HubUnreachableError, hubFetch } from "@/lib/hubClient";
+import { hubFetch } from "@/lib/hubClient";
+import { hubFailureResponse } from "@/lib/apiErrors";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +11,7 @@ export const dynamic = "force-dynamic";
  * 校验后转交中枢广播 type:"alarm" 给所有看板（触发全站告警弹窗：红/紫中央弹窗、黄右上角卡片、绿仅留档）。
  * 调用方是 doubaominiv2/agent.py（best-effort：失败不影响 results/*.json 落盘，
  * 前端仍可经 /api/alarm/latest 轮询读取）。
- * 鉴权与 /api/alarm/snapshot 一致：当前无鉴权（面向局域网部署，已知取舍）。
+ * 当前为测试阶段：REST 接口不启用用户鉴权。
  */
 export async function POST(request: NextRequest) {
   let body: unknown;
@@ -39,20 +40,10 @@ export async function POST(request: NextRequest) {
       timeoutMs: 2000,
       body: { message: { type: "alarm", result: parsed.data, receivedAt } },
     });
-    if (res.status !== 200) {
-      return NextResponse.json(
-        { error: "hub_rejected", message: "中枢服务拒绝接收（告警未广播），请检查 INTERNAL_SECRET 与中枢状态" },
-        { status: 502 }
-      );
-    }
     return NextResponse.json({ ok: true, receivedAt, robotOnline: res.data.robotOnline });
   } catch (err) {
-    if (err instanceof HubUnreachableError) {
-      return NextResponse.json(
-        { error: "hub_unreachable", message: "中枢服务不可用，请确认 ws 中枢已启动（分析结果已落盘，可经轮询读取）" },
-        { status: 503 }
-      );
-    }
+    const failure = hubFailureResponse(err);
+    if (failure) return failure;
     throw err;
   }
 }

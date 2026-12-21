@@ -12,13 +12,21 @@
  */
 import WebSocket from "ws";
 
+// npm run fake-robot 由 Node 启动，自动加载项目根 .env.local，方便直接复用 ROBOT_WS_TOKEN。
+if (typeof process.loadEnvFile === "function") {
+  try {
+    process.loadEnvFile(".env.local");
+  } catch {
+    /* .env.local 不存在时忽略 */
+  }
+}
+
 const WS_URL = process.env.WS_URL ?? "ws://localhost:3001/ws/robot";
 const API_BASE = process.env.API_BASE ?? "http://localhost:3000";
 const ROBOT_ID = process.env.ROBOT_ID ?? "GO2-FAKE-01";
-const TOKEN = process.env.ROBOT_WS_TOKEN ?? ""; // 与 hub 的 ROBOT_WS_TOKEN 对应
+const TOKEN = process.env.ROBOT_WS_TOKEN ?? ""; // 可选：与 hub 的 /ws/robot 令牌对应
 
 const log = (...args) => console.log(`[${new Date().toISOString()}]`, ...args);
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ─── 模拟状态 ────────────────────────────────────────────────────────
 
@@ -205,7 +213,17 @@ async function main() {
         send({ type: "ack", commandId: msg.commandId, status, message, timestamp: Date.now() });
       setTimeout(() => seq === ackSeq && ack("accepted"), 100);
       setTimeout(() => seq === ackSeq && ack("started"), 300);
-      setTimeout(() => seq === ackSeq && ack("completed"), 1200);
+      // duration=0 的持续运动没有自然终态，不能提前发 completed；
+      // 服务端会保持运行态，并在下一条命令到来时把旧 move 覆盖为 completed。
+      const durationMs =
+        msg.command.type === "move" && msg.command.params.duration > 0
+          ? msg.command.params.duration * 1000
+          : msg.command.type === "move"
+            ? 0
+            : 1200;
+      if (durationMs > 0) {
+        setTimeout(() => seq === ackSeq && ack("completed"), Math.max(1200, durationMs));
+      }
     } else {
       log("收到未知消息:", JSON.stringify(msg));
     }

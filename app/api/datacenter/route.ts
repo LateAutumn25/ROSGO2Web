@@ -57,6 +57,7 @@ function toDataItem(alarm: AlarmResult): DataItem {
 }
 
 function clampInt(raw: string | null, min: number, max: number, fallback: number): number {
+  if (raw === null || raw.trim() === "") return fallback;
   const n = Number(raw);
   if (!Number.isFinite(n)) return fallback;
   return Math.min(max, Math.max(min, Math.trunc(n)));

@@ -1,7 +1,8 @@
 /**
- * 数据仓储（内存版）—— 数据库未搭建前的临时实现。
+ * 数据仓储（文件持久化版）—— 数据库未搭建前的临时实现。
  * ⚠️ 仅服务端使用：本模块只被 app/api/** 路由 import（依赖 node:crypto，客户端 import 会报错）。
- * 数据保存在进程内存中（全部初始为空），进程重启即清空，符合当前「暂无数据库、数据为空」的预期。
+ * 数据在内存中读写，并原子写入项目根 `.data/repo.json`；Next.js 重启后可恢复。
+ * 多实例部署仍需 MySQL 或其它中心化存储。
  *
  * TODO(MySQL)：MySQL 建成后（mysql/docker-compose.yml + mysql/init/001_schema.sql），
  * 本模块整体替换为连接池查询，函数签名保持不变，前端/路由无需改动：
@@ -17,6 +18,8 @@
  * 建议连接配置环境变量：MYSQL_HOST / MYSQL_PORT / MYSQL_USER / MYSQL_PASSWORD / MYSQL_DATABASE。
  */
 import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import type { Device, MapInfo } from "./types";
 
 interface RepoStore {
@@ -26,14 +29,62 @@ interface RepoStore {
   hiddenDataIds: Set<string>;
 }
 
+/**
+ * MySQL 未接入前的临时持久化文件。
+ * 放在项目根 `.data/`（不在 public，也不会被 Nginx 静态站点暴露）；可通过 REPO_DATA_FILE 覆盖。
+ */
+const DATA_FILE =
+  process.env.REPO_DATA_FILE?.trim() ||
+  path.join(/*turbopackIgnore: true*/ process.cwd(), ".data", "repo.json");
+
+interface PersistedRepo {
+  version: 1;
+  devices: Device[];
+  maps: MapInfo[];
+  hiddenDataIds: string[];
+}
+
 function createRepo(): RepoStore {
   return { devices: [], maps: [], hiddenDataIds: new Set() };
 }
 
-// 仓储对象锚定在 globalThis 上：next dev 热重载重新求值模块时不丢数据
-// （进程重启仍会重置，见文件头说明）
+function loadRepo(): RepoStore {
+  if (!existsSync(DATA_FILE)) return createRepo();
+  try {
+    const raw = JSON.parse(readFileSync(DATA_FILE, "utf-8")) as Partial<PersistedRepo>;
+    return {
+      devices: Array.isArray(raw.devices) ? raw.devices : [],
+      maps: Array.isArray(raw.maps) ? raw.maps : [],
+      hiddenDataIds: new Set(
+        Array.isArray(raw.hiddenDataIds)
+          ? raw.hiddenDataIds.filter((id): id is string => typeof id === "string")
+          : []
+      ),
+    };
+  } catch {
+    // 文件损坏时不让整个 API 失败；下一次写入会重建合法 JSON。
+    return createRepo();
+  }
+}
+
+function persistRepo(): void {
+  const dir = path.dirname(DATA_FILE);
+  mkdirSync(dir, { recursive: true });
+  const payload: PersistedRepo = {
+    version: 1,
+    devices: repo.devices,
+    maps: repo.maps,
+    hiddenDataIds: [...repo.hiddenDataIds],
+  };
+  const tmp = `${DATA_FILE}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify(payload, null, 2), "utf-8");
+  renameSync(tmp, DATA_FILE);
+}
+
+// 仓储对象锚定在 globalThis 上：next dev 热重载重新求值模块时不丢数据。
+// 进程重启时从 .data/repo.json 恢复。
 const g = globalThis as typeof globalThis & { __go2Repo?: RepoStore };
-export const repo: RepoStore = (g.__go2Repo ??= createRepo());
+export const repo: RepoStore = (g.__go2Repo ??= loadRepo());
 
 /** 仓储操作结果：ok 或业务错误码（由 API 路由映射为 HTTP 状态码） */
 export type RepoResult<T> = { ok: true; data: T } | { ok: false; error: "duplicate_code" | "not_found" };
@@ -56,6 +107,7 @@ export function createDevice(input: Omit<Device, "id" | "createdAt">): RepoResul
     createdAt: Date.now(),
   };
   repo.devices.push(device);
+  persistRepo();
   return { ok: true, data: device };
 }
 
@@ -69,6 +121,7 @@ export function updateDevice(id: string, patch: Partial<Omit<Device, "id" | "cre
   }
   const next: Device = { ...repo.devices[index], ...patch, code: code ?? repo.devices[index].code };
   repo.devices[index] = next;
+  persistRepo();
   return { ok: true, data: next };
 }
 
@@ -77,7 +130,9 @@ export function deleteDevices(ids: string[]): number {
   const set = new Set(ids);
   const before = repo.devices.length;
   repo.devices = repo.devices.filter((d) => !set.has(d.id));
-  return before - repo.devices.length;
+  const deleted = before - repo.devices.length;
+  if (deleted > 0) persistRepo();
+  return deleted;
 }
 
 // ─── 地图 ────────────────────────────────────────────────────────────
@@ -96,6 +151,7 @@ export function createMap(input: Omit<MapInfo, "id" | "createdAt">): RepoResult<
     createdAt: Date.now(),
   };
   repo.maps.push(map);
+  persistRepo();
   return { ok: true, data: map };
 }
 
@@ -104,7 +160,9 @@ export function deleteMaps(ids: string[]): number {
   const set = new Set(ids);
   const before = repo.maps.length;
   repo.maps = repo.maps.filter((m) => !set.has(m.id));
-  return before - repo.maps.length;
+  const deleted = before - repo.maps.length;
+  if (deleted > 0) persistRepo();
+  return deleted;
 }
 
 // ─── 数据中心条目（删除 = 隐藏，数据源见 /api/datacenter）─────────────
@@ -118,6 +176,7 @@ export function hideDataItems(ids: string[]): number {
       added += 1;
     }
   }
+  if (added > 0) persistRepo();
   return added;
 }
 

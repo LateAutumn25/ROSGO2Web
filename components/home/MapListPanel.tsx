@@ -1,6 +1,6 @@
 "use client";
 /**
- * 首页地图列表：右上角「+ 新增」按钮导入地图图片（数据来源数据库，当前内存仓储）。
+ * 首页地图列表：右上角「+ 新增」按钮导入地图图片（数据来源数据库，当前文件持久化仓储）。
  */
 import { useState } from "react";
 import Link from "next/link";

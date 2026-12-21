@@ -2,7 +2,7 @@
 /**
  * 设备录入 / 编辑表单浮层（首页「+ 新增」与设备管理「设备设置」共用）。
  * 提交 → POST /api/devices（新增）或 PUT /api/devices（编辑），成功后回调 onSaved 并关闭。
- * 数据写入数据库（当前 lib/repo/store.ts 内存仓储）。
+ * 数据写入数据库（当前 lib/repo/store.ts 文件持久化仓储）。
  */
 import { useEffect, useRef, useState } from "react";
 import { Modal } from "@/components/ui/Modal";

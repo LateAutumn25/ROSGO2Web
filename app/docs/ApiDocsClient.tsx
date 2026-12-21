@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import "swagger-ui-dist/swagger-ui.css";
 import { VideoProtocolsPanel } from "@/components/docs/VideoProtocolsPanel";
+import { WebSocketProtocolsPanel } from "@/components/docs/WebSocketProtocolsPanel";
 
 type Stage = "loading" | "ready" | "error";
 
@@ -97,7 +98,8 @@ export function ApiDocsClient() {
         </Link>
       </div>
 
-      {/* 视频协议速览：渲染 openapi.json 的 x-video-protocols 扩展（Swagger UI 不显示自定义扩展） */}
+      {/* WebSocket 与视频协议速览：渲染 openapi.json 的自定义 x-* 扩展 */}
+      <WebSocketProtocolsPanel ext={spec?.["x-websocket-endpoints"]} />
       <VideoProtocolsPanel ext={spec?.["x-video-protocols"]} />
 
       {stage === "loading" && (
@@ -122,8 +124,8 @@ export function ApiDocsClient() {
       />
 
       <p className="mx-auto mt-4 max-w-7xl text-xs text-gray-500">
-        提示：WebSocket 协议（/ws/robot 命令订阅、/ws/dashboard 看板推送）不在 OpenAPI 覆盖范围内，
-        见本规范说明与 README「机器人端对接文档」。
+        提示：WebSocket 协议（/ws/robot 命令订阅、/ws/dashboard 看板推送）不在 Swagger 操作列表中，
+        其说明显示在页面顶部「WebSocket 协议速览」；完整机器人端协议见机器狗端 API 对接文档。
       </p>
     </div>
   );

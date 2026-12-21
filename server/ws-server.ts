@@ -94,7 +94,14 @@ const WS_ALLOWED_ORIGINS = (
 
 const HELLO_TIMEOUT_MS = 3000; // 连接后必须发 hello
 const HEARTBEAT_TIMEOUT_MS = 5000; // 超过该时长无心跳判离线
-const COMMAND_TIMEOUT_MS = 15000; // 命令无终态回执判超时
+const COMMAND_TIMEOUT_MS = 15000; // 命令最低终态/受理超时；move 会按 duration 延长
+const TERMINAL_COMMAND_STATUSES = new Set<CommandEvent["status"]>([
+  "completed",
+  "failed",
+  "rejected",
+  "timeout",
+  "dropped",
+]);
 const TICK_MS = 2000; // 周期检查间隔
 const STREAM_CHECK_MS = 5000; // MediaMTX 流状态检查间隔
 
@@ -162,6 +169,43 @@ function broadcastRobotStatus(reason: "connected" | "heartbeat_timeout" | "disco
   );
 }
 
+/** 持续运动（duration=0）没有自然终态；只要机器人回过 accepted/started 就不再按“终态”超时。 */
+function isContinuousMove(command: CommandEvent["command"]): boolean {
+  return command.type === "move" && command.params.duration === 0;
+}
+
+function commandTimeoutMs(command: CommandEvent["command"]): number {
+  if (command.type === "move") {
+    if (command.params.duration === 0) return COMMAND_TIMEOUT_MS;
+    return Math.max(COMMAND_TIMEOUT_MS, command.params.duration * 1000 + COMMAND_TIMEOUT_MS);
+  }
+  return COMMAND_TIMEOUT_MS;
+}
+
+function ackRank(status: CommandEvent["status"]): number {
+  switch (status) {
+    case "accepted":
+      return 1;
+    case "started":
+      return 2;
+    case "completed":
+    case "failed":
+    case "rejected":
+      return 3;
+    default:
+      return 0;
+  }
+}
+
+/** 新命令会抢占正在执行的运动；把上一份未终态的 move 记为 completed，避免它一直挂起或后续迟到 ACK 覆盖新状态。 */
+function supersedeActiveMoves() {
+  for (const ev of commandList()) {
+    if (ev.command.type !== "move") continue;
+    if (ev.status !== "sent" && ev.status !== "accepted" && ev.status !== "started") continue;
+    recordCommandEvent({ ...ev, status: "completed", detail: "被新命令覆盖" });
+  }
+}
+
 function dispatchCommand(commandId: string, command: Parameters<typeof buildRobotCommand>[2]) {
   const now = Date.now();
   const robotWs = state.robotWs;
@@ -175,6 +219,7 @@ function dispatchCommand(commandId: string, command: Parameters<typeof buildRobo
     });
     return { delivered: false, robotOnline: false };
   }
+  supersedeActiveMoves();
   recordCommandEvent({ commandId, timestamp: now, command, status: "queued" });
   sendJson(robotWs, buildRobotCommand(commandId, now, command));
   recordCommandEvent({ commandId, timestamp: now, command, status: "sent", sentAt: now });
@@ -193,6 +238,25 @@ function handleAck(commandId: string, status: string, message?: string) {
   }
   const mapped = ACK_STATUS_MAP[status];
   if (!mapped) return;
+
+  // 终态不可逆；迟到/乱序 ACK 只能记录，不能把 timeout/completed/failed 改回 accepted/started。
+  if (TERMINAL_COMMAND_STATUSES.has(existing.status)) {
+    pushLog({
+      source: "robot",
+      level: "warn",
+      message: `忽略命令 ${commandId} 的迟到 ACK: 当前=${existing.status}, 收到=${mapped}`,
+    });
+    return;
+  }
+  if (ackRank(mapped) < ackRank(existing.status)) {
+    pushLog({
+      source: "server",
+      level: "warn",
+      message: `忽略命令 ${commandId} 的乱序 ACK: 当前=${existing.status}, 收到=${mapped}`,
+    });
+    return;
+  }
+
   recordCommandEvent({ ...existing, status: mapped, detail: message || undefined });
 }
 
@@ -280,7 +344,8 @@ function handleRobotConnection(ws: WebSocket) {
         break;
       }
       case "heartbeat": {
-        state.robot.lastHeartbeatAt = m.timestamp ?? Date.now();
+        // 在线超时只认服务器接收时间；机器人 timestamp 不能作为存活依据。
+        state.robot.lastHeartbeatAt = Date.now();
         state.robot.lastHeartbeatInfo = { state: m.state, battery: m.battery };
         break;
       }
@@ -636,14 +701,24 @@ timers.push(
       }
     }
 
-    // 命令超时
+    // 命令超时：duration=0 只有从未被机器人受理（仍为 sent）才超时；
+    // 一旦 accepted/started，持续运动可以一直运行，直到被新命令覆盖或机器人主动结束。
     for (const ev of commandList()) {
       if (
         (ev.status === "sent" || ev.status === "accepted" || ev.status === "started") &&
-        ev.sentAt !== undefined &&
-        now - ev.sentAt > COMMAND_TIMEOUT_MS
+        ev.sentAt !== undefined
       ) {
-        recordCommandEvent({ ...ev, status: "timeout", detail: "15 秒内未收到机器人回执" });
+        const continuous = isContinuousMove(ev.command);
+        if (continuous && ev.status !== "sent") continue;
+        if (now - ev.sentAt > commandTimeoutMs(ev.command)) {
+          recordCommandEvent({
+            ...ev,
+            status: "timeout",
+            detail: continuous
+              ? "15 秒内未收到机器人受理回执"
+              : "超过命令执行期限仍未收到终态回执",
+          });
+        }
       }
     }
 
